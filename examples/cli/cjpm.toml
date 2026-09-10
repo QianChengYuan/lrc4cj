@@ -8,4 +8,4 @@
   link-option = ""
 
 [dependencies]
-  lrc4cj = { path = "../.." }
+  lrc4cj = "0.1.0"

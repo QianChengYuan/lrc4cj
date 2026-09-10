@@ -17,24 +17,25 @@
 
 ## 快速开始
 
-作为本地依赖引入你的仓颉工程：
+引入依赖：
 
 ```toml
 # 你的工程 cjpm.toml
 
-# 方式一：本地路径依赖（开发期）
-[dependencies]
-  lrc4cj = { path = "../lrc4cj" }
-
-# 方式二：中心仓依赖（发布后）
+# 方式一：中心仓依赖（推荐）
 [dependencies]
   lrc4cj = "0.1.0"
+
+# 方式二：本地路径依赖（开发期）
+[dependencies]
+  lrc4cj = { path = "../lrc4cj" }
 
 # 方式三：git 依赖（直接引用 GitCode 仓库）
 [dependencies]
   lrc4cj = { git = "https://gitcode.com/yuan_1992/lrc4cj.git", branch = "master" }
-
 ```
+
+## 最小实现
 
 ```cangjie
 import lrc4cj.core.*
@@ -227,4 +228,4 @@ MulanPSL-2.0（见 [LICENSE](LICENSE) 全文，协议规范见 https://license.c
 
 ## 仓颉版本基线
 
-Cangjie SDK 1.1.0 LTS（本机已验证一致）。
+Cangjie SDK 1.1.0 LTS 。
