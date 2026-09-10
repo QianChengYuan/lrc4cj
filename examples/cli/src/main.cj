@@ -1,0 +1,189 @@
+// CLI 演示程序：链接 lrc4cj 动态库，读取歌词/字幕文件，
+// 打印时间轴、播放模拟或互转格式。
+// 用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--help]
+package lrc4cjcli
+
+import std.fs.*
+import std.env.*
+import std.time.*
+import std.convert.*
+import lrc4cj.core.*
+import lrc4cj.model.*
+import lrc4cj.encoding.decodeText
+
+main(args: Array<String>) {
+    if (args.size < 1) {
+        printUsage()
+        exit(1)
+    }
+    let path = args[0]
+    var outputSrt = false
+    var outputLrc = false
+    var plain = false
+    var play = false
+    var speed = Int64(1) // 默认 1x 实时播放
+    var i = 1
+    while (i < args.size) {
+        if (args[i] == "--speed") {
+            // --speed 需要一个整数参数
+            if (i + 1 < args.size) {
+                match (Int64.tryParse(args[i + 1])) {
+                    case Some(v) =>
+                        if (v >= 1) {
+                            speed = v
+                        } else {
+                            eprintln("--speed 必须 >= 1")
+                            exit(1)
+                        }
+                    case None =>
+                        eprintln("--speed 需要一个整数参数")
+                        exit(1)
+                }
+                i += 2
+            } else {
+                eprintln("--speed 需要一个整数参数")
+                exit(1)
+            }
+        } else {
+            match (args[i]) {
+                case "--srt" | "-s" => outputSrt = true
+                case "--lrc" | "-l" => outputLrc = true
+                case "--plain" | "-p" => plain = true
+                case "--play" => play = true
+                case "--help" | "-h" =>
+                    printUsage();
+                    exit(0)
+                case _ =>
+                    eprintln("未知参数: ${args[i]}");
+                    exit(1)
+            }
+            i += 1
+        }
+    }
+    try {
+        let bytes = File.readFrom(Path(path))
+        let format = detectFormat(bytes)
+        let lyrics = match (format) {
+            case LyricFormat.Srt => SrtParser().parse(path)
+            case _ =>
+                if (plain) {
+                    LrcParser().parsePlain(decodeText(bytes))
+                } else {
+                    LrcParser().parse(path)
+                }
+        }
+        if (play) {
+            playTimeline(lyrics, speed)
+        } else if (outputSrt) {
+            println(serializeSrt(lyrics))
+        } else if (outputLrc) {
+            println(serializeLrc(lyrics))
+        } else {
+            printTimeline(lyrics)
+        }
+    } catch (e: LrcException) {
+        eprintln("解析失败: ${e.message}")
+        exit(1)
+    } catch (e: Exception) {
+        eprintln("错误: ${e.message}")
+        exit(1)
+    }
+}
+
+// 打印时间轴：元信息 + 每行 mm:ss.cc  text
+func printTimeline(lyrics: Lyrics): Unit {
+    let meta = lyrics.meta
+    if (!meta.title.isEmpty()) {
+        println("[ti] ${meta.title}")
+    }
+    if (!meta.artist.isEmpty()) {
+        println("[ar] ${meta.artist}")
+    }
+    if (!meta.album.isEmpty()) {
+        println("[al] ${meta.album}")
+    }
+    if (meta.offset != 0) {
+        println("[offset] ${meta.offset}")
+    }
+    println("---")
+    for (line in lyrics.lines) {
+        println("${formatLrcTime(line.start)}  ${line.text}")
+    }
+}
+
+// 播放模拟：按时间推进，用 indexAt 二分定位当前行，原地刷新播放器界面。
+// 展示歌词库核心能力——给定播放位置，O(log n) 定位当前应唱行。
+//
+// speed: 加速比。1 = 实时播放（播放进度与真实时间同步），
+//        N = Nx 加速（每真实 1 秒推进播放进度 N 秒）。
+// 使用 MonoTime 单调时钟精确补偿循环体耗时，确保加速比准确。
+func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
+    let n = lyrics.lines.size
+    if (n == 0) {
+        println("（无歌词行）")
+        return
+    }
+    let lastStart = lyrics.lines[n - 1].start
+    let endMs = lastStart + 3000 // 末行 +3s 结束
+    let stepMs = Int64(100) // 每步推进 100ms 模拟时间
+    var timeMs = Int64(0)
+    var currentIdx = Int64(-2) // -2 = 未初始化，-1 = 未到首行
+    while (timeMs <= endMs) {
+        // 记录本帧起始真实时间，用于精确补偿循环体耗时
+        let frameStart = MonoTime.now()
+        let newIdx = match (lyrics.indexAt(timeMs)) {
+            case Some(idx) => idx
+            case None => Int64(-1)
+        }
+        if (newIdx != currentIdx) {
+            currentIdx = newIdx
+            // ANSI 清屏 + 光标回左上角
+            print("\u{1B}[2J\u{1B}[H")
+            println("播放进度: ${formatLrcTime(timeMs)} / ${formatLrcTime(endMs)}  (${speed}x)")
+            println("")
+            if (newIdx < 0) {
+                // 未到首行
+                println("  ▶ （等待第一行...）")
+                let first = lyrics.lines[0]
+                println("    ${formatLrcTime(first.start)}  ${first.text}")
+            } else {
+                // 前一行（预览）
+                if (newIdx > 0) {
+                    let prev = lyrics.lines[newIdx - 1]
+                    println("    ${formatLrcTime(prev.start)}  ${prev.text}")
+                }
+                // 当前行（高亮）
+                let curr = lyrics.lines[newIdx]
+                println("  ▶ ${formatLrcTime(curr.start)}  ${curr.text}")
+                // 后一行（预览）
+                if (newIdx + 1 < n) {
+                    let next = lyrics.lines[newIdx + 1]
+                    println("    ${formatLrcTime(next.start)}  ${next.text}")
+                }
+            }
+        }
+        // 精确补偿：期望真实耗时 = stepMs / speed 毫秒，
+        // 扣除循环体已耗时间后 sleep 剩余部分，确保加速比准确。
+        let frameCost = MonoTime.now() - frameStart
+        let expectedMs = stepMs / speed
+        let costMs = frameCost.toMilliseconds()
+        let sleepMs = expectedMs - costMs
+        if (sleepMs > 0) {
+            sleep(sleepMs * Duration.millisecond)
+        }
+        timeMs += stepMs
+    }
+    // 播放结束
+    print("\u{1B}[2J\u{1B}[H")
+    println("播放结束，总时长: ${formatLrcTime(endMs)}")
+}
+
+func printUsage(): Unit {
+    println("用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--help]")
+    println("  默认:         打印时间轴（一次性列出所有行）")
+    println("  --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）")
+    println("  --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速")
+    println("  --srt/-s:     输出 SRT 格式")
+    println("  --lrc/-l:     输出 LRC 格式")
+    println("  --plain/-p:   按纯文本解析（无时间轴）")
+}

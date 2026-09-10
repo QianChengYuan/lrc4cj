@@ -1,0 +1,19 @@
+1
+00:00:00,000 --> 00:00:04,200
+Amazing grace, how sweet the sound
+
+2
+00:00:05,320 --> 00:00:10,100
+That saved a wretch like me
+
+3
+00:00:10,640 --> 00:00:15,400
+I once was lost, but now am found
+
+4
+00:00:15,970 --> 00:00:21,000
+Was blind, but now I see
+
+5
+00:00:22,150 --> 00:00:27,000
+'Twas grace that taught my heart to fear

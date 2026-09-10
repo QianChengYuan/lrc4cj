@@ -1,0 +1,20 @@
+[ti:House of the Rising Sun]
+[ar:Traditional Folk]
+[al:Public Domain]
+[ve:1.0]
+[offset:-300]
+
+; 这是一条注释，解析器应跳过
+
+
+[00:05.00]   There is a house in New Orleans
+[00:10.50]They call the Rising Sun
+
+这一行完全没有时间标签，应被忽略
+[xx:yy.zz]这是非法时间标签，不应解析为时间戳
+[00:15.20][00:20.40]And it's been the ruin of many a poor boy
+[99:99.99]边界值：秒数超过 59，需容错处理
+[00:25.00]
+[00:30.00]And God, I know, I'm one
+   [00:35.00]行首带空白的时间标签行
+[00:40.00]My mother was a tailor

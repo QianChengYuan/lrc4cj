@@ -1,0 +1,28 @@
+[package]
+  cjc-version = "1.1.0"
+  name = "lrc4cj"
+  version = "0.1.0"
+  description = "LRC/SRT 歌词与字幕解析库（仓颉语言）"
+  # 动态库形态：生成 .dll/.so 供其他工程链接使用。
+  # 所有公共 API 位于子包（model / encoding / core / sync）。
+  output-type = "dynamic"
+  compile-option = ""
+  link-option = ""
+
+  # —— 制品包元数据（发布到仓颉中心仓用，见 https://pkgdocs.cangjie-lang.cn/docs/zh/1.0.0/central-repo/source_zh_cn/client/upload.html）——
+  # 发布前取消注释并填写：
+  authors = ["yuan_1992"]                     # 作者 ID 列表
+  repository = "https://gitcode.com/yuan_1992/lrc4cj"                # 制品代码仓 URL
+  license = ["MulanPSL-2.0"]
+  tag = ["lrc", "srt", "lyrics", "subtitle", "parser"]
+  include = ["src", "testcase", "docs", "examples", "LICENSE", "lrc4cj-设计方案.md"]
+  exclude = ["*.bak", "*.cjo", "*.dll", "*.so", "*.dylib"]
+
+# 测试代码布局：src/test/ 扁平结构，包名 lrc4cj.test。
+# cjpm test 会自动发现 *_test.cj 文件并运行。
+
+[dependencies]
+  # 本项目无必需外部依赖（仅使用标准库）
+  # 可选扩展（GBK/GB18030 编码解码时引入，需在中心仓确认包名与 API 后使用）：
+  # charset4cj = "x.y.z"
+  # chardet4cj = "x.y.z"

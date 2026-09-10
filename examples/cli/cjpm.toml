@@ -1,0 +1,11 @@
+[package]
+  cjc-version = "1.1.0"
+  name = "lrc4cjcli"
+  version = "0.1.0"
+  description = "lrc4cj CLI 演示程序（链接 lrc4cj 动态库）"
+  output-type = "executable"
+  compile-option = ""
+  link-option = ""
+
+[dependencies]
+  lrc4cj = { path = "../.." }

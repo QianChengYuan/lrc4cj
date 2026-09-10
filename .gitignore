@@ -1,0 +1,25 @@
+# 构建产物
+target/
+
+# 临时探测工程
+_probe/
+
+# IDE / 工具目录
+.arts/
+.cache/
+.codeartsdoer/
+.vscode/
+
+# 编译中间文件
+*.cjo
+*.dll
+*.so
+*.dylib
+*.exe
+
+# 备份文件
+*.bak
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
