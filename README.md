@@ -55,6 +55,50 @@ main() {
 }
 ```
 
+### 中心仓配置（发布到仓颉中心仓）
+
+> 官方文档：[制品包发布](https://pkgdocs.cangjie-lang.cn/docs/zh/1.0.0/central-repo/source_zh_cn/client/upload.html) ｜ [客户端配置](https://pkgdocs.cangjie-lang.cn/docs/zh/1.0.0/central-repo/source_zh_cn/client/config.html)
+
+**1. 配置 `cangjie-repo.toml`（客户端认证）**
+
+在 `~/.cjpm/cangjie-repo.toml`（Windows: `%USERPROFILE%\.cjpm\`）或项目根目录创建：
+
+```toml
+[repository.cache]
+  path = ""                          # 本地缓存路径；留空则默认 ~/.cjpm
+
+[repository.home]
+  registry = "https://pkg.cangjie-lang.cn/registry"   # 中心仓地址（固定）
+  token = "你的个人token"                              # 在中心仓网站获取
+```
+
+**2. 打包与发布**
+
+```bash
+cjpm bundle     # 编译检查 + 静态检查 + 测试 + 生成制品包（target/lrc4cj-0.1.0.cjp）
+cjpm publish    # 发布到中心仓
+```
+
+### Git 配置（GitCode 仓库）
+
+```bash
+# 用户信息（首次配置）
+git config --global user.name "yuan_1992"
+git config --global user.email "你的邮箱"
+
+# 关联远程仓库
+git remote add origin https://gitcode.com/yuan_1992/lrc4cj.git
+
+# 推送
+git push -u origin master
+```
+
+Windows 凭据存储（免重复输入密码）：
+
+```bash
+git config --global credential.helper manager   # Git Credential Manager
+```
+
 ## 支持的格式矩阵
 
 | 格式 | 解析 | 序列化 | 备注 |

@@ -77,7 +77,7 @@ cjpm test
 
 ### 测试素材
 
-测试素材位于 `testcase/`（28 个样本文件），覆盖：
+测试素材位于 `testcase/`（27 个样本文件 + README.md），覆盖：
 
 - 基础 UTF-8 / 中文 UTF-8 / 增强（逐字）/ 多标签 + 负 offset
 - 时间标签变体 / GBK（预期报错）/ BOM + CRLF / 纯文本
@@ -130,18 +130,21 @@ cjpm run --run-args "--help"
 ### CLI 参数
 
 ```
-用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--help]
+用法: lrc4cjcli <文件路径> [选项]
+      lrc4cjcli --path-env <环境变量名> [选项]
   默认:         打印时间轴（一次性列出所有行）
   --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）
   --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速
   --srt/-s:     输出 SRT 格式
   --lrc/-l:     输出 LRC 格式
   --plain/-p:   按纯文本解析（无时间轴）
+  --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
 ```
 
 **`--play` 播放模拟说明**：
 - 使用 `Lyrics.indexAt(timeMs)` 以 O(log n) 二分定位当前行
-- 使用 `MonoTime` 单调时钟精确补偿循环体耗时，确保加速比准确
+- 计时基准为真实单调时钟：`timeMs = realMs * speed`，每帧从真实时钟重新计算，误差不累积
+- 固定帧间隔 50ms（约 20fps），与 speed 无关
 - ANSI 转义序列原地刷新播放器界面（清屏 + 光标回左上角）
 - 显示进度条 + 前一行 / ▶ 当前行 / 后一行
 - 默认 1x 实时播放（`--speed 1`），可用 `--speed N` 指定加速比
@@ -222,7 +225,7 @@ main() {
   lrc4cj = "0.1.0"
 ```
 
-> 发布前须将 `LICENSE` 替换为 MulanPSL-2.0 官方全文。
+> LICENSE 已填入 MulanPSL-2.0 全文，可直接发布。
 
 ---
 
@@ -234,11 +237,23 @@ main() {
 
 **解决**：将 `\u001B` 改为 `\u{1B}`。本库代码已修正此问题。
 
-### Q2: 运行时报 IllegalArgumentException（含中文路径）
+### Q2: 运行时报 IllegalArgumentException: Invalid utf8 byte sequence（含中文路径）
 
-**原因**：仓颉 SDK 1.1.0 在 Windows 上对含中文的路径调用 `Path(path)` 会抛 `IllegalArgumentException`。这是 SDK 的已知限制，非本库 bug。
+**原因**：Windows CRT 的 `argv` 用系统 ANSI 代码页（GBK/CP936）编码命令行参数，仓颉 SDK 按 UTF-8 解析字符串，GBK 字节序列不是合法 UTF-8 → 报错。`chcp 65001` 无效（只改控制台代码页，不改 CRT argv 编码）。库层面 `Path` / `File.readFrom` 对中文路径完全正常，问题仅在命令行参数传递。
 
-**解决**：使用英文路径的测试素材。本库 `testcase/` 已提供英文命名的等价样本（如 `haidi_live.lrc` 对应 `海底（Live） - 凤凰传奇.lrc`）。
+**解决**：使用 `--path-env` 从环境变量读取路径（环境变量用宽字符 API 传递，仓颉能正确获取 UTF-8）：
+
+```bash
+# PowerShell
+$env:LRC4CJ_FILE = "C:\音乐\海底（Live）-凤凰传奇.lrc"
+cjpm run --run-args "--path-env LRC4CJ_FILE"
+
+# CMD
+set LRC4CJ_FILE=C:\音乐\海底（Live）-凤凰传奇.lrc
+cjpm run --run-args "--path-env LRC4CJ_FILE"
+```
+
+或启用 Windows 系统级 UTF-8 支持：设置 → 时间和语言 → 管理语言设置 → 更改系统区域设置 → 勾选"Beta 版：使用 Unicode UTF-8 提供全球语言支持" → 重启。
 
 ### Q3: 解析报 EncodingError "无 BOM 且非合法 UTF-8"
 
