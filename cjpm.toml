@@ -15,7 +15,7 @@
   repository = "https://gitcode.com/yuan_1992/lrc4cj"                # 制品代码仓 URL
   license = ["MulanPSL-2.0"]
   tag = ["lrc", "srt", "lyrics", "subtitle", "parser"]
-  include = ["src", "testcase", "docs", "examples", "LICENSE", "lrc4cj-设计方案.md"]
+  include = ["src", "testcase", "docs", "examples", "LICENSE"]
   exclude = ["*.bak", "*.cjo", "*.dll", "*.so", "*.dylib"]
 
 # 测试代码布局：src/test/ 扁平结构，包名 lrc4cj.test。

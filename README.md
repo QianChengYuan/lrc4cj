@@ -101,7 +101,7 @@ lrc4cj/                              # 动态库项目根目录
 ├── cjpm.toml                        # output-type = "dynamic" + 制品包元数据
 ├── LICENSE                          # MulanPSL-2.0
 ├── README.md                        # 项目说明
-├── lrc4cj-设计方案.md               # 设计规格文档
+
 ├── docs/                            # 文档
 │   ├── API.md                       #   完整 API 参考 + 使用示例
 │   └── BUILD.md                     #   构建运行指南 + FAQ
