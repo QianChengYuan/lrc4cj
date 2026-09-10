@@ -101,7 +101,6 @@ lrc4cj/                              # 动态库项目根目录
 ├── cjpm.toml                        # output-type = "dynamic" + 制品包元数据
 ├── LICENSE                          # MulanPSL-2.0
 ├── README.md                        # 项目说明
-
 ├── docs/                            # 文档
 │   ├── API.md                       #   完整 API 参考 + 使用示例
 │   └── BUILD.md                     #   构建运行指南 + FAQ
@@ -178,14 +177,48 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 ## CLI 用法
 
 ```
-用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--help]
+用法: lrc4cjcli <文件路径> [选项]
+      lrc4cjcli --path-env <环境变量名> [选项]
   默认:         打印时间轴（一次性列出所有行）
   --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）
   --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速
   --srt/-s:     输出 SRT 格式
   --lrc/-l:     输出 LRC 格式
   --plain/-p:   按纯文本解析（无时间轴）
+  --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
 ```
+
+## Windows 中文路径注意事项
+
+> 仓颉 SDK 1.1.0 在 Windows 上，命令行参数（`argv`）使用系统 ANSI 代码页（GBK/CP936）编码，
+> 而 SDK 内部按 UTF-8 解析字符串。当文件路径包含中文字符时，GBK 字节序列不是合法 UTF-8，
+> 会导致 `IllegalArgumentException: Invalid utf8 byte sequence`。
+>
+> **注意**：`chcp 65001` 不能解决此问题——它只改变控制台代码页，不改变 CRT `argv` 的编码方式。
+> 库层面 `Path` / `File.readFrom` 对中文路径完全正常，问题仅出在命令行参数传递。
+
+**Workaround：使用 `--path-env` 从环境变量读取路径**
+
+环境变量在 Windows 上通过宽字符 API（`GetEnvironmentVariableW`）传递，仓颉 SDK 能正确获取 UTF-8 路径：
+
+```bash
+# PowerShell
+$env:LRC4CJ_FILE = "C:\音乐\海底（Live）-凤凰传奇.lrc"
+cjpm run --run-args "--path-env LRC4CJ_FILE"
+
+# CMD
+set LRC4CJ_FILE=C:\音乐\海底（Live）-凤凰传奇.lrc
+cjpm run --run-args "--path-env LRC4CJ_FILE"
+```
+
+**替代方案：启用 Windows 系统级 UTF-8 支持**
+
+Windows 10 1903+ 支持将系统 ANSI 代码页设为 UTF-8：
+
+> 设置 → 时间和语言 → 语言和区域 → 管理语言设置 → 更改系统区域设置 →
+> 勾选 **"Beta 版：使用 Unicode UTF-8 提供全球语言支持"** → 重启
+
+启用后所有程序的 `argv` 均为 UTF-8 编码，可直接传中文路径，无需 `--path-env`。
 
 ## 许可证
 

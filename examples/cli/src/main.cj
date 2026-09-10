@@ -12,19 +12,36 @@ import lrc4cj.model.*
 import lrc4cj.encoding.decodeText
 
 main(args: Array<String>) {
-    if (args.size < 1) {
-        printUsage()
-        exit(1)
-    }
-    let path = args[0]
+    var path = ""
     var outputSrt = false
     var outputLrc = false
     var plain = false
     var play = false
     var speed = Int64(1) // 默认 1x 实时播放
-    var i = 1
+    var i = 0
     while (i < args.size) {
-        if (args[i] == "--speed") {
+        if (args[i] == "--path-env") {
+            // --path-env <环境变量名>：从环境变量读取文件路径
+            // 用于 Windows 命令行参数编码问题（中文路径无法直接传参）
+            if (i + 1 < args.size) {
+                let envName = args[i + 1]
+                match (getVariable(envName)) {
+                    case Some(p) =>
+                        if (p.isEmpty()) {
+                            eprintln("环境变量 ${envName} 为空")
+                            exit(1)
+                        }
+                        path = p
+                    case None =>
+                        eprintln("环境变量 ${envName} 未设置")
+                        exit(1)
+                }
+                i += 2
+            } else {
+                eprintln("--path-env 需要一个环境变量名参数")
+                exit(1)
+            }
+        } else if (args[i] == "--speed") {
             // --speed 需要一个整数参数
             if (i + 1 < args.size) {
                 match (Int64.tryParse(args[i + 1])) {
@@ -44,6 +61,10 @@ main(args: Array<String>) {
                 eprintln("--speed 需要一个整数参数")
                 exit(1)
             }
+        } else if (path.isEmpty()) {
+            // 第一个非选项参数作为文件路径
+            path = args[i]
+            i += 1
         } else {
             match (args[i]) {
                 case "--srt" | "-s" => outputSrt = true
@@ -59,6 +80,10 @@ main(args: Array<String>) {
             }
             i += 1
         }
+    }
+    if (path.isEmpty()) {
+        printUsage()
+        exit(1)
     }
     try {
         let bytes = File.readFrom(Path(path))
@@ -179,11 +204,13 @@ func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
 }
 
 func printUsage(): Unit {
-    println("用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--help]")
+    println("用法: lrc4cjcli <文件路径> [选项]")
+    println("      lrc4cjcli --path-env <环境变量名> [选项]")
     println("  默认:         打印时间轴（一次性列出所有行）")
     println("  --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）")
     println("  --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速")
     println("  --srt/-s:     输出 SRT 格式")
     println("  --lrc/-l:     输出 LRC 格式")
     println("  --plain/-p:   按纯文本解析（无时间轴）")
+    println("  --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）")
 }
