@@ -141,7 +141,8 @@ func printTimeline(lyrics: Lyrics): Unit {
 //
 // speed: 加速比。1 = 实时播放（播放进度与真实时间同步），
 //        N = Nx 加速（每真实 1 秒推进播放进度 N 秒）。
-// 使用 MonoTime 单调时钟精确补偿循环体耗时，确保加速比准确。
+// 计时基准为真实单调时钟：timeMs = realMs * speed，每帧从真实时钟重新计算，
+// 避免 stepMs/speed 整数截断误差逐帧累积（speed=3/6/7/9 等非整除倍速）。
 func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
     let n = lyrics.lines.size
     if (n == 0) {
@@ -150,11 +151,16 @@ func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
     }
     let lastStart = lyrics.lines[n - 1].start
     let endMs = lastStart + 3000 // 末行 +3s 结束
-    let stepMs = Int64(100) // 每步推进 100ms 模拟时间
-    var timeMs = Int64(0)
+    let frameIntervalMs = Int64(50) // 每帧间隔 50ms（约 20fps）
     var currentIdx = Int64(-2) // -2 = 未初始化，-1 = 未到首行
-    while (timeMs <= endMs) {
-        // 记录本帧起始真实时间，用于精确补偿循环体耗时
+    let start = MonoTime.now() // 播放起始真实时间
+    while (true) {
+        // 从真实时钟计算播放进度，误差不累积
+        let realMs = (MonoTime.now() - start).toMilliseconds()
+        let timeMs = realMs * speed // 进度 = 真实时间 × 倍速
+        if (timeMs > endMs) {
+            break
+        }
         let frameStart = MonoTime.now()
         let newIdx = match (lyrics.indexAt(timeMs)) {
             case Some(idx) => idx
@@ -187,16 +193,13 @@ func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
                 }
             }
         }
-        // 精确补偿：期望真实耗时 = stepMs / speed 毫秒，
-        // 扣除循环体已耗时间后 sleep 剩余部分，确保加速比准确。
+        // 固定帧率：每帧间隔 frameIntervalMs，扣除循环体耗时后 sleep 剩余
         let frameCost = MonoTime.now() - frameStart
-        let expectedMs = stepMs / speed
         let costMs = frameCost.toMilliseconds()
-        let sleepMs = expectedMs - costMs
+        let sleepMs = frameIntervalMs - costMs
         if (sleepMs > 0) {
             sleep(sleepMs * Duration.millisecond)
         }
-        timeMs += stepMs
     }
     // 播放结束
     print("\u{1B}[2J\u{1B}[H")
