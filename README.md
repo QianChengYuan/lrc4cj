@@ -21,8 +21,19 @@
 
 ```toml
 # 你的工程 cjpm.toml
+
+# 方式一：本地路径依赖（开发期）
 [dependencies]
-  lrc4cj = { path = "../lrc4cj" }   # 或发布到中心仓后用 lrc4cj = "0.1.0"
+  lrc4cj = { path = "../lrc4cj" }
+
+# 方式二：中心仓依赖（发布后）
+[dependencies]
+  lrc4cj = "0.1.0"
+
+# 方式三：git 依赖（直接引用 GitCode 仓库）
+[dependencies]
+  lrc4cj = { git = "https://gitcode.com/yuan_1992/lrc4cj.git", branch = "master" }
+
 ```
 
 ```cangjie
@@ -86,51 +97,55 @@ main() {
 ## 项目结构
 
 ```
-lrc4cj/                          # 动态库项目
-├── cjpm.toml                    # output-type = "dynamic"
+lrc4cj/                              # 动态库项目根目录
+├── cjpm.toml                        # output-type = "dynamic" + 制品包元数据
+├── LICENSE                          # MulanPSL-2.0
+├── README.md                        # 项目说明
+├── lrc4cj-设计方案.md               # 设计规格文档
+├── docs/                            # 文档
+│   ├── API.md                       #   完整 API 参考 + 使用示例
+│   └── BUILD.md                     #   构建运行指南 + FAQ
 ├── src/
-│   ├── lib.cj                   # 根包占位（package lrc4cj）
-│   ├── main.cj.bak              # 原 CLI 入口（备份；恢复 executable 时启用）
-│   ├── model/                   # 数据模型与错误定义
-│   │   ├── types.cj             #   LyricWord / LyricLine / LyricMeta / Lyrics
-│   │   └── errors.cj            #   ParseError / LrcException
-│   ├── encoding/                # BOM 探测 + UTF-8 校验（可复用子包）
-│   │   └── encoding.cj          #   detectBom / decodeText
-│   ├── core/                    # 时间解析 / 格式探测 / LRC / SRT 解析与序列化
-│   │   ├── timestamp.cj         #   parseTimestamp / parseSrtTime / formatLrcTime / formatSrtTime
-│   │   ├── detect.cj            #   detectFormat / LyricFormat / DocumentParser
-│   │   ├── parser_lrc.cj        #   LrcParser
-│   │   ├── parser_srt.cj        #   SrtParser
-│   │   └── serializer.cj        #   serializeLrc / serializeSrt / lrcToSrt / srtToLrc
-│   ├── sync/                    # 二分查找定位器
-│   │   └── locator.cj           #   locateIndex
-│   └── test/                    # 单元测试（package lrc4cj.test，扁平结构）
-│       ├── helpers.cj           #   测试公共工具（定位 testcase 目录）
-│       ├── timestamp_test.cj    #   时间解析测试（10 例）
-│       ├── parser_lrc_test.cj   #   LRC 解析测试（15 例）
-│       ├── parser_srt_test.cj   #   SRT 解析测试（10 例）
-│       └── locator_test.cj      #   定位器测试（6 例）
-└── testcase/                    # 测试素材（28 个样本文件）
-
-examples/                        # 示例 workspace（api 示例 + cli 程序）
-├── cjpm.toml                    # [workspace] members = ["api", "cli"]
-├── api/                         # API 使用示例集（9 个示例）
-│   ├── cjpm.toml                # executable，依赖 lrc4cj
-│   └── src/
-│       ├── main.cj              # 入口分发（按编号/名称选择示例）
-│       ├── basic_parse.cj       # 示例 1：基本解析
-│       ├── play_locate.cj       # 示例 2：播放定位
-│       ├── convert.cj           # 示例 3：LRC↔SRT 互转
-│       ├── enhanced.cj          # 示例 4：增强 LRC
-│       ├── plain.cj             # 示例 5：plain 模式
-│       ├── error_handle.cj      # 示例 6：错误处理
-│       ├── offset.cj            # 示例 7：offset 校准
-│       ├── encoding.cj          # 示例 8：编码探测
-│       └── detect.cj            # 示例 9：格式探测
-└── cli/                         # CLI 演示程序
-    ├── cjpm.toml                # executable，依赖 lrc4cj
-    └── src/
-        └── main.cj              # CLI 入口（package lrc4cjcli）
+│   ├── lib.cj                       # 根包占位（package lrc4cj）
+│   ├── model/                       # 数据模型与错误定义
+│   │   ├── types.cj                 #   LyricWord / LyricLine / LyricMeta / Lyrics
+│   │   └── errors.cj                #   ParseError / LrcException
+│   ├── encoding/                    # BOM 探测 + UTF-8 校验
+│   │   └── encoding.cj              #   detectBom / decodeText
+│   ├── core/                        # 时间解析 / 格式探测 / LRC / SRT 解析与序列化
+│   │   ├── timestamp.cj             #   parseTimestamp / parseSrtTime / formatLrcTime / formatSrtTime
+│   │   ├── detect.cj                #   detectFormat / LyricFormat / DocumentParser
+│   │   ├── parser_lrc.cj            #   LrcParser
+│   │   ├── parser_srt.cj            #   SrtParser
+│   │   └── serializer.cj            #   serializeLrc / serializeSrt / lrcToSrt / srtToLrc
+│   ├── sync/                        # 二分查找定位器
+│   │   └── locator.cj               #   locateIndex
+│   └── test/                        # 单元测试（package lrc4cj.test，扁平结构）
+│       ├── helpers.cj               #   测试公共工具（定位 testcase 目录）
+│       ├── timestamp_test.cj        #   时间解析测试（10 例）
+│       ├── parser_lrc_test.cj       #   LRC 解析测试（15 例）
+│       ├── parser_srt_test.cj       #   SRT 解析测试（10 例）
+│       └── locator_test.cj          #   定位器测试（6 例）
+├── testcase/                        # 测试素材（27 个样本文件 + README.md）
+└── examples/                        # 示例 workspace（api 示例 + cli 程序）
+    ├── cjpm.toml                    # [workspace] members = ["api", "cli"]
+    ├── api/                         # API 使用示例集（9 个示例）
+    │   ├── cjpm.toml                # executable，依赖 lrc4cj
+    │   └── src/
+    │       ├── main.cj              # 入口分发（按编号/名称选择示例）
+    │       ├── basic_parse.cj       # 示例 1：基本解析
+    │       ├── play_locate.cj       # 示例 2：播放定位
+    │       ├── convert.cj           # 示例 3：LRC↔SRT 互转
+    │       ├── enhanced.cj          # 示例 4：增强 LRC
+    │       ├── plain.cj             # 示例 5：plain 模式
+    │       ├── error_handle.cj      # 示例 6：错误处理
+    │       ├── offset.cj            # 示例 7：offset 校准
+    │       ├── encoding.cj          # 示例 8：编码探测
+    │       └── detect.cj            # 示例 9：格式探测
+    └── cli/                         # CLI 演示程序
+        ├── cjpm.toml                # executable，依赖 lrc4cj
+        └── src/
+            └── main.cj              # CLI 入口（含 --play --speed 播放模拟）
 ```
 
 ## 构建 / 测试 / 运行
@@ -171,180 +186,6 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
   --lrc/-l:     输出 LRC 格式
   --plain/-p:   按纯文本解析（无时间轴）
 ```
-
-## 配置方法
-
-### 一、中心仓配置（发布到仓颉中心仓）
-
-> 官方文档：[制品包发布](https://pkgdocs.cangjie-lang.cn/docs/zh/1.0.0/central-repo/source_zh_cn/client/upload.html) ｜ [客户端配置](https://pkgdocs.cangjie-lang.cn/docs/zh/1.0.0/central-repo/source_zh_cn/client/config.html)
-
-发布到仓颉中心仓（`pkg.cangjie-lang.cn`）需要完成以下三步配置：
-
-#### 1. 配置 `cangjie-repo.toml`（客户端认证）
-
-在以下任一位置创建 `cangjie-repo.toml`（cjpm 按顺序搜索）：
-
-| 搜索顺序 | 位置 | 说明 |
-|---|---|---|
-| 1 | 项目根目录（与 `cjpm.toml` 同级） | 仅当前项目生效 |
-| 2 | `~/.cjpm/cangjie-repo.toml`（Windows: `%USERPROFILE%\.cjpm\`） | 当前用户全局生效 |
-| 3 | SDK `tools/config/cangjie-repo.toml` | SDK 默认配置（兜底） |
-
-配置内容：
-
-```toml
-[repository.cache]
-  path = ""                          # 本地缓存路径；留空则默认 ~/.cjpm（Windows: %USERPROFILE%\.cjpm）
-
-[repository.home]
-  registry = "https://pkg.cangjie-lang.cn/registry"   # 中心仓地址（固定）
-  token = "你的个人token"                              # 在中心仓网站获取
-```
-
-> **token 获取**：登录 [仓颉中心仓](https://pkg.cangjie-lang.cn) → 个人设置 → 生成个人访问令牌（Personal Access Token）。
-
-#### 2. 配置 `cjpm.toml` 制品包字段
-
-本项目的 `cjpm.toml` 已配置制品包元数据字段：
-
-```toml
-[package]
-  cjc-version = "1.1.0"
-  name = "lrc4cj"
-  version = "0.1.0"
-  description = "LRC/SRT 歌词与字幕解析库（仓颉语言）"
-  output-type = "dynamic"
-
-  # —— 制品包元数据 ——
-  authors = ["yuan_1992"]                                          # 作者 ID 列表
-  repository = "https://gitcode.com/yuan_1992/lrc4cj"              # 制品代码仓 URL
-  license = ["MulanPSL-2.0"]                                       # SPDX 协议标识
-  tag = ["lrc", "srt", "lyrics", "subtitle", "parser"]            # 制品标签
-  include = ["src", "testcase", "docs", "examples", "LICENSE", "lrc4cj-设计方案.md"]
-  exclude = ["*.bak", "*.cjo", "*.dll", "*.so", "*.dylib"]
-```
-
-各字段说明：
-
-| 字段 | 必填 | 说明 |
-|---|---|---|
-| `cjc-version` | 是 | 仓颉 SDK 最低版本号 |
-| `name` | 是 | 模块名，与根包名一致 |
-| `version` | 是 | 模块版本号 |
-| `output-type` | 是 | 编译产物类型：`static` / `dynamic` / `executable` |
-| `description` | 是（打包时） | 描述信息 |
-| `organization` | 否 | 组织名，为空则为无组织模块 |
-| `authors` | 否 | 作者 ID 列表 |
-| `repository` | 否 | 制品代码仓 URL |
-| `homepage` | 否 | 制品主页 URL |
-| `documentation` | 否 | 制品文档页 URL |
-| `tag` | 否 | 制品标签 |
-| `category` | 否 | 官方制品分类 |
-| `license` | 否 | SPDX 协议列表 |
-| `include` | 否 | 打包范围（gitignore 格式匹配规则） |
-| `exclude` | 否 | 打包排除范围 |
-
-#### 3. 打包与发布
-
-```bash
-# 1. 打包（编译检查 + 静态检查 + 测试 + 生成制品包）
-cjpm bundle
-# 产物：target/lrc4cj-0.1.0.cjp（tar.gz 格式源码包）+ target/meta-data.json
-
-# 跳过测试和静态检查（不推荐）：
-# cjpm bundle --skip-test --skip-lint
-
-# 2. 发布到中心仓
-cjpm publish
-# cjpm 会自动检查 .cjp 和 meta-data.json 是否存在且匹配，不存在则重新 bundle
-```
-
-**发布成功条件**：
-1. `cangjie-repo.toml` 中已配置有效 token
-2. 制品包唯一（组织名 + 制品名 + 版本号不重复）
-3. 若隶属组织，token 对应用户须为组织成员
-4. 通过中心仓安全扫描
-
----
-
-### 二、Git 配置（GitCode 仓库）
-
-> 本项目托管于 [GitCode](https://gitcode.com/yuan_1992/lrc4cj.git)。
-
-#### 1. 用户信息配置
-
-```bash
-# 全局配置（对所有仓库生效）
-git config --global user.name "yuan_1992"
-git config --global user.email "你的邮箱"
-
-# 或仅对当前仓库配置
-git config user.name "yuan_1992"
-git config user.email "你的邮箱"
-```
-
-#### 2. 初始化仓库并关联远程
-
-```bash
-# 初始化本地仓库（首次）
-git init
-
-# 关联 GitCode 远程仓库
-git remote add origin https://gitcode.com/yuan_1992/lrc4cj.git
-
-# 验证远程配置
-git remote -v
-```
-
-#### 3. 推送与拉取
-
-```bash
-# 首次推送（建立跟踪关系）
-git push -u origin master
-
-# 后续推送
-git push
-
-# 拉取远程更新
-git pull
-```
-
-#### 4. HTTPS 认证
-
-GitCode HTTPS 推送时需要认证，有两种方式：
-
-**方式 A：用户名 + 密码 / Token（交互式）**
-
-首次 `git push` 时 Git 会提示输入用户名和密码，可直接使用 GitCode 账号密码或个人访问令牌。
-
-**方式 B：凭据存储（免重复输入）**
-
-```bash
-# Windows：使用 Git Credential Manager（通常随 Git for Windows 安装，默认启用）
-git config --global credential.helper manager
-
-# 或使用 wincred
-git config --global credential.helper wincred
-```
-
-#### 5. SSH 配置（可选，替代 HTTPS）
-
-```bash
-# 1. 生成 SSH 密钥（若尚未生成）
-ssh-keygen -t ed25519 -C "你的邮箱"
-# 密钥默认位于 ~/.ssh/id_ed25519（Windows: %USERPROFILE%\.ssh\）
-
-# 2. 将公钥 (~/.ssh/id_ed25519.pub) 添加到 GitCode：
-#    GitCode → 设置 → SSH 公钥 → 添加
-
-# 3. 切换远程地址为 SSH
-git remote set-url origin git@gitcode.com:yuan_1992/lrc4cj.git
-
-# 4. 验证 SSH 连接
-ssh -T git@gitcode.com
-```
-
----
 
 ## 许可证
 
