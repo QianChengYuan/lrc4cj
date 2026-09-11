@@ -1,7 +1,7 @@
 [package]
   cjc-version = "1.1.0"
   name = "lrc4cj"
-  version = "0.1.0"
+  version = "0.2.0"
   description = "LRC/SRT 歌词与字幕解析库（仓颉语言）"
   # 动态库形态：生成 .dll/.so 供其他工程链接使用。
   # 所有公共 API 位于子包（model / encoding / core / sync）。
@@ -22,7 +22,5 @@
 # cjpm test 会自动发现 *_test.cj 文件并运行。
 
 [dependencies]
-  # 本项目无必需外部依赖（仅使用标准库）
-  # 可选扩展（GBK/GB18030 编码解码时引入，需在中心仓确认包名与 API 后使用）：
-  # charset4cj = "x.y.z"
-  # chardet4cj = "x.y.z"
+  # GBK/GB18030 编码解码（charset4cj，MulanPSL-2.0，Cangjie-TPC 维护，组织包）
+  "cangjie_tpc::charset4cj" = "1.0.5"

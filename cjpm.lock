@@ -1,3 +1,4 @@
 version = 0
 
 [requires]
+  "cangjie_tpc::charset4cj" = {version = "1.0.5"}

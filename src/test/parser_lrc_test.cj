@@ -201,4 +201,47 @@ class LrcParserTests {
             case None => @Assert(true)
         }
     }
+
+    // 容错：无小数时间标签 [00:01] 正常解析
+    @TestCase
+    func parseNoFractionTimestamp() {
+        let p = LrcParser()
+        let lyrics = p.parseText("[00:01]第一行\n[00:03]第二行\n")
+        @Expect(lyrics.lines.size, Int64(2))
+        @Expect(lyrics.lines[0].start, 1000)
+        @Expect(lyrics.lines[0].text, "第一行")
+        @Expect(lyrics.lines[1].start, 3000)
+    }
+
+    // 容错：负时间截断为 0，不丢失歌词行
+    @TestCase
+    func parseNegativeTimestampClamped() {
+        let p = LrcParser()
+        let lyrics = p.parseText("[-00:01.00]负时间行\n[00:02.00]正常行\n")
+        @Expect(lyrics.lines.size, Int64(2))
+        @Expect(lyrics.lines[0].start, 0)
+        @Expect(lyrics.lines[0].text, "负时间行")
+        @Expect(lyrics.lines[1].start, 2000)
+    }
+
+    // 容错：时间重叠保留所有行（不去重）
+    @TestCase
+    func parseOverlappingTimestamps() {
+        let p = LrcParser()
+        let lyrics = p.parseText("[00:01.00]第一行\n[00:01.00]同时间行\n")
+        @Expect(lyrics.lines.size, Int64(2))
+        @Expect(lyrics.lines[0].start, 1000)
+        @Expect(lyrics.lines[0].text, "第一行")
+        @Expect(lyrics.lines[1].start, 1000)
+        @Expect(lyrics.lines[1].text, "同时间行")
+    }
+
+    // 容错：sec >= 60 不判失败，按数值计算
+    @TestCase
+    func parseSecondsOver60() {
+        let p = LrcParser()
+        let lyrics = p.parseText("[00:65.00]行\n")
+        @Expect(lyrics.lines.size, Int64(1))
+        @Expect(lyrics.lines[0].start, 65000)
+    }
 }

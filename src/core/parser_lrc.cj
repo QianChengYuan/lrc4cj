@@ -10,11 +10,11 @@ import lrc4cj.encoding.decodeText
 public class LrcParser <: DocumentParser<Lyrics> {
     public init() {}
 
-    // 从文件解析：读字节 → 解码 → parseText
+    // 从文件解析：读字节 → 解码（GBK 回落）→ parseText
     public func parse(path: String): Lyrics {
         let bytes = readAllBytes(path)
-        let text = decodeText(bytes)
-        return parseText(text)
+        let text = decodeText(bytes, fallbackGbk: true)
+        return parseText(text, fileName: Some(path))
     }
 
     public func detect(content: Array<UInt8>): Bool {
@@ -22,18 +22,19 @@ public class LrcParser <: DocumentParser<Lyrics> {
     }
 
     // 从文本解析（标准模式）：无时间轴行跳过。
-    public func parseText(text: String): Lyrics {
-        return parseImpl(text, false)
+    // fileName：可选的文件路径，用于 bestTitle()/bestArtist() 兜底推断。
+    public func parseText(text: String, fileName!: ?String = None): Lyrics {
+        return parseImpl(text, false, fileName)
     }
 
     // 从文本解析（plain 模式）：忽略时间标签与元数据，
     // 每行非空文本作为一行（start=0），保持文件行序。
-    public func parsePlain(text: String): Lyrics {
-        return parseImpl(text, true)
+    public func parsePlain(text: String, fileName!: ?String = None): Lyrics {
+        return parseImpl(text, true, fileName)
     }
 
     // 解析实现
-    private func parseImpl(text: String, plain: Bool): Lyrics {
+    private func parseImpl(text: String, plain: Bool, fileName: ?String): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
@@ -67,7 +68,7 @@ public class LrcParser <: DocumentParser<Lyrics> {
         if (meta.offset != 0) {
             applyOffsetToLines(lines, meta.offset)
         }
-        return Lyrics(meta, lines)
+        return Lyrics(meta, lines, fileName: fileName)
     }
 }
 

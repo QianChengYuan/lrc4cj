@@ -93,4 +93,31 @@ class TimestampTests {
             case None => @Assert(false)
         }
     }
+
+    // 容错：无小数部分的时间标签 [00:12] → 12000
+    @TestCase
+    func parseNoFraction() {
+        match (parseTimestamp("00:12")) {
+            case Some(v) => @Expect(v, 12000)
+            case None => @Assert(false)
+        }
+    }
+
+    // 容错：无小数部分，分钟不为 0
+    @TestCase
+    func parseNoFractionWithMinutes() {
+        match (parseTimestamp("01:30")) {
+            case Some(v) => @Expect(v, 90000)
+            case None => @Assert(false)
+        }
+    }
+
+    // 容错：负时间截断为 0
+    @TestCase
+    func parseNegativeTimestampClamped() {
+        match (parseTimestamp("-00:01.00")) {
+            case Some(v) => @Expect(v, 0)
+            case None => @Assert(false)
+        }
+    }
 }

@@ -10,11 +10,11 @@ import lrc4cj.encoding.decodeText
 public class SrtParser <: DocumentParser<Lyrics> {
     public init() {}
 
-    // 从文件解析：读字节 → 解码 → parseText
+    // 从文件解析：读字节 → 解码（GBK 回落）→ parseText
     public func parse(path: String): Lyrics {
         let bytes = readAllBytes(path)
-        let text = decodeText(bytes)
-        return parseText(text)
+        let text = decodeText(bytes, fallbackGbk: true)
+        return parseText(text, fileName: Some(path))
     }
 
     public func detect(content: Array<UInt8>): Bool {
@@ -22,7 +22,8 @@ public class SrtParser <: DocumentParser<Lyrics> {
     }
 
     // 从文本解析。按空行分块，每块：序号行（容错忽略）+ 时间行 + 正文行（可多行）。
-    public func parseText(text: String): Lyrics {
+    // fileName：可选的文件路径，用于 bestTitle()/bestArtist() 兜底推断。
+    public func parseText(text: String, fileName!: ?String = None): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
@@ -33,7 +34,7 @@ public class SrtParser <: DocumentParser<Lyrics> {
             }
             parseBlock(block, lines)
         }
-        return Lyrics(meta, lines)
+        return Lyrics(meta, lines, fileName: fileName)
     }
 
     // 解析一个 SRT 块

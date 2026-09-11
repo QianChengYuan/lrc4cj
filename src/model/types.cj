@@ -59,13 +59,19 @@ public class LyricMeta {
 // 解析结果。
 // lines 在构造时按 start 升序稳定排序并缓存时间戳数组，
 // 供 indexAt 二分查找使用（播放器热路径，每秒数十次查询）。
+//
+// fileName / fileNameOrder 用于文件名兜底元数据（ROADMAP 6.1）：
+// 解析入口从路径捕获文件名，bestTitle()/bestArtist() 在调用时懒推断。
 public class Lyrics {
     public let meta: LyricMeta
     public let lines: ArrayList<LyricLine>
     public let enhanced: Bool
     private let starts: Array<Int64> // 缓存时间戳供 indexAt 二分
+    private let fileName: ?String // 原始文件路径（可选）
+    private let fileNameOrder: FileNameOrder // 文件名切分顺序约定
 
-    public init(meta: LyricMeta, lines: ArrayList<LyricLine>) {
+    public init(meta: LyricMeta, lines: ArrayList<LyricLine>, fileName!: ?String = None,
+        fileNameOrder!: FileNameOrder = FileNameOrder.TitleFirst) {
         // 按 start 升序稳定排序，保证同时间行的原始顺序稳定
         sort(lines, by: {a: LyricLine, b: LyricLine => a.start.compare(b.start)}, stable: true)
         this.meta = meta
@@ -82,6 +88,32 @@ public class Lyrics {
         // 缓存 starts 数组供 indexAt 二分
         let startsList = ArrayList<Int64>(lines.size, {i => lines[i].start})
         this.starts = startsList.toArray()
+        this.fileName = fileName
+        this.fileNameOrder = fileNameOrder
+    }
+
+    // 最佳歌名：优先取 meta.title，回落文件名推断（ROADMAP 6.1.1）。
+    // 两者都可能返回空串（无元数据且文件名无法切分时）。
+    public func bestTitle(): String {
+        if (!this.meta.title.isEmpty()) {
+            return this.meta.title
+        }
+        match (this.fileName) {
+            case Some(path) => return parseFileName(path, this.fileNameOrder).title
+            case None => return ""
+        }
+    }
+
+    // 最佳歌手：优先取 meta.artist，回落文件名推断（ROADMAP 6.1.1）。
+    // 两者都可能返回空串。
+    public func bestArtist(): String {
+        if (!this.meta.artist.isEmpty()) {
+            return this.meta.artist
+        }
+        match (this.fileName) {
+            case Some(path) => return parseFileName(path, this.fileNameOrder).artist
+            case None => return ""
+        }
     }
 
     // 给定播放位置（毫秒），返回当前行索引（最后一个 start <= timeMs 的行）。

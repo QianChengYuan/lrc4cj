@@ -1,4 +1,4 @@
 version = 0
 
 [requires]
-  lrc4cj = {version = "0.1.0"}
+  "cangjie_tpc::charset4cj" = {version = "1.0.5"}

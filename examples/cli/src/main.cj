@@ -1,6 +1,6 @@
 // CLI 演示程序：链接 lrc4cj 动态库，读取歌词/字幕文件，
 // 打印时间轴、播放模拟或互转格式。
-// 用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--help]
+// 用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--stdin] [--help]
 package lrc4cjcli
 
 import std.fs.*
@@ -13,6 +13,7 @@ import lrc4cj.encoding.decodeText
 
 main(args: Array<String>) {
     var path = ""
+    var fromStdin = false
     var outputSrt = false
     var outputLrc = false
     var plain = false
@@ -61,6 +62,9 @@ main(args: Array<String>) {
                 eprintln("--speed 需要一个整数参数")
                 exit(1)
             }
+        } else if (args[i] == "--stdin") {
+            fromStdin = true
+            i += 1
         } else if (path.isEmpty()) {
             // 第一个非选项参数作为文件路径
             path = args[i]
@@ -81,21 +85,39 @@ main(args: Array<String>) {
             i += 1
         }
     }
-    if (path.isEmpty()) {
+    if (!fromStdin && path.isEmpty()) {
         printUsage()
         exit(1)
     }
     try {
-        let bytes = File.readFrom(Path(path))
-        let format = detectFormat(bytes)
-        let lyrics = match (format) {
-            case LyricFormat.Srt => SrtParser().parse(path)
-            case _ =>
-                if (plain) {
-                    LrcParser().parsePlain(decodeText(bytes))
-                } else {
-                    LrcParser().parse(path)
-                }
+        let lyrics = if (fromStdin) {
+            // 从标准输入读取全部文本
+            let text = match (getStdIn().readToEnd()) {
+                case Some(t) => t
+                case None =>
+                    eprintln("标准输入读取失败")
+                    exit(1)
+            }
+            // 通过文本内容判断格式
+            if (text.contains("-->")) {
+                SrtParser().parseText(text)
+            } else if (plain) {
+                LrcParser().parsePlain(text)
+            } else {
+                LrcParser().parseText(text)
+            }
+        } else {
+            let bytes = File.readFrom(Path(path))
+            let format = detectFormat(bytes)
+            match (format) {
+                case LyricFormat.Srt => SrtParser().parse(path)
+                case _ =>
+                    if (plain) {
+                        LrcParser().parsePlain(decodeText(bytes, fallbackGbk: true))
+                    } else {
+                        LrcParser().parse(path)
+                    }
+            }
         }
         if (play) {
             playTimeline(lyrics, speed)
@@ -117,18 +139,20 @@ main(args: Array<String>) {
 
 // 打印时间轴：元信息 + 每行 mm:ss.cc  text
 func printTimeline(lyrics: Lyrics): Unit {
-    let meta = lyrics.meta
-    if (!meta.title.isEmpty()) {
-        println("[ti] ${meta.title}")
+    // 使用 bestTitle/bestArtist 展示文件名兜底元数据
+    let title = lyrics.bestTitle()
+    let artist = lyrics.bestArtist()
+    if (!title.isEmpty()) {
+        println("[ti] ${title}")
     }
-    if (!meta.artist.isEmpty()) {
-        println("[ar] ${meta.artist}")
+    if (!artist.isEmpty()) {
+        println("[ar] ${artist}")
     }
-    if (!meta.album.isEmpty()) {
-        println("[al] ${meta.album}")
+    if (!lyrics.meta.album.isEmpty()) {
+        println("[al] ${lyrics.meta.album}")
     }
-    if (meta.offset != 0) {
-        println("[offset] ${meta.offset}")
+    if (lyrics.meta.offset != 0) {
+        println("[offset] ${lyrics.meta.offset}")
     }
     println("---")
     for (line in lyrics.lines) {
@@ -209,11 +233,13 @@ func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
 func printUsage(): Unit {
     println("用法: lrc4cjcli <文件路径> [选项]")
     println("      lrc4cjcli --path-env <环境变量名> [选项]")
+    println("      lrc4cjcli --stdin [选项]")
     println("  默认:         打印时间轴（一次性列出所有行）")
     println("  --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）")
     println("  --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速")
     println("  --srt/-s:     输出 SRT 格式")
     println("  --lrc/-l:     输出 LRC 格式")
     println("  --plain/-p:   按纯文本解析（无时间轴）")
+    println("  --stdin:      从标准输入读取（支持管道，规避路径编码问题）")
     println("  --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）")
 }

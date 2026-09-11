@@ -14,19 +14,30 @@ import std.convert.*
 // 仅 ASCII 结构，std.regex（ASCII-only）安全。
 private let TIMESTAMP_PATTERN = Regex(#"^(\d{1,3}):(\d{1,2})[.:](\d{1,3})$"#)
 
+// LRC 时间标签正则（无小数部分）：mm:ss
+// 容错：某些简单 LRC 文件使用 [00:01] 格式，无小数部分。
+private let TIMESTAMP_NO_FRAC_PATTERN = Regex(#"^(\d{1,3}):(\d{1,2})$"#)
+
 // SRT 时间正则：HH:MM:SS,mmm 或 HH:MM:SS.mmm
 private let SRT_TIME_PATTERN = Regex(#"^(\d{1,2}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})$"#)
 
-// 解析 LRC 时间标签内容（不含方括号），如 "00:12.46"、"00:12:460"、"01:00.00"。
+// 解析 LRC 时间标签内容（不含方括号），如 "00:12.46"、"00:12:460"、"01:00.00"、"00:12"。
 // 返回毫秒；失败返回 None。
 //
 // 厘秒/毫秒归一化（设计方案 3.3）：
 // - 3 位小数 → 毫秒，×1
 // - 2 位小数 → 厘秒，×10
 // - 1 位小数 → 容错，×100
+// - 无小数 → 0
 //
-// 防御：sec >= 60 时不判失败，直接按数值计算（容错处理）。
+// 容错（ROADMAP 3.4）：
+// - sec >= 60 时不判失败，直接按数值计算
+// - 负时间（如 "-00:01.00"）截断为 0，避免歌词行丢失
 public func parseTimestamp(s: String): ?Int64 {
+    // 负时间容错：截断为 0
+    if (s.startsWith("-")) {
+        return Some(Int64(0))
+    }
     match (TIMESTAMP_PATTERN.find(s, group: true)) {
         case Some(md) =>
             let minOpt = Int64.tryParse(md.matchString(1))
@@ -49,7 +60,20 @@ public func parseTimestamp(s: String): ?Int64 {
                 }
             }
             return None
-        case None => return None
+        case None =>
+            // 尝试无小数部分格式：mm:ss
+            match (TIMESTAMP_NO_FRAC_PATTERN.find(s, group: true)) {
+            case Some(md) =>
+                let minOpt = Int64.tryParse(md.matchString(1))
+                let secOpt = Int64.tryParse(md.matchString(2))
+                if (let Some(minVal) <- minOpt) {
+                    if (let Some(secVal) <- secOpt) {
+                        return Some(minVal * 60000 + secVal * 1000)
+                    }
+                }
+                return None
+            case None => return None
+        }
     }
 }
 

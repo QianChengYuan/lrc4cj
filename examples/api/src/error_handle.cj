@@ -12,10 +12,10 @@ func exampleErrorHandle(): Unit {
         }
     } catch (e: LrcException) {
         match (e.error) {
-            case ParseError.EncodingError(msg) =>
+            case ParseError.EncodingError(msg, _) =>
                 eprintln("编码问题: ${msg}")
                 eprintln("请将文件转码为 UTF-8 后重试")
-            case ParseError.IoError(msg) => eprintln("文件读写失败: ${msg}")
+            case ParseError.IoError(msg, _) => eprintln("文件读写失败: ${msg}")
             case _ => eprintln("解析失败: ${e.message}")
         }
     }

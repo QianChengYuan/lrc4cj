@@ -8,6 +8,7 @@ import std.fs.*
 import lrc4cj.encoding.decodeText
 import lrc4cj.model.LrcException
 import lrc4cj.model.ParseError
+import lrc4cj.model.NoPosition
 
 // 歌词/字幕格式种类
 @Derive[Equatable]
@@ -52,7 +53,7 @@ func readAllBytes(path: String): Array<UInt8> {
     try {
         return File.readFrom(Path(path))
     } catch (e: Exception) {
-        throw LrcException(ParseError.IoError("读取文件失败: ${path} (${e.message})"))
+        throw LrcException(ParseError.IoError("读取文件失败: ${path} (${e.message})", NoPosition))
     }
 }
 
@@ -62,9 +63,10 @@ func normalizeLineEndings(text: String): String {
 }
 
 // 包装 decodeText，捕获异常转 Option（探测场景不抛错）。
+// 启用 GBK 回落：GBK 编码文件也能被正确探测格式。
 func decodeTextCatch(content: Array<UInt8>): ?String {
     try {
-        return Some(decodeText(content))
+        return Some(decodeText(content, fallbackGbk: true))
     } catch (_) {
         return None
     }

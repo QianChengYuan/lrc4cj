@@ -9,11 +9,15 @@
 - 基础 LRC（行级时间轴）
 - 增强 LRC（逐字时间轴 / 卡拉OK，`<mm:ss.xx>字` 标记）
 - 元数据标签：`[ti]` `[ar]` `[al]` `[by]` `[offset]` `[length]`，其余写入 `extra`
+- **文件名兜底元数据**：无 `[ti]` `[ar]` 标签时从文件名推断歌名/歌手（`bestTitle()` / `bestArtist()`）
 - 无时间轴的纯文本歌词（plain 模式）
 - SRT 字幕格式（读写）
 - LRC ↔ SRT 互转（SRT 结束时间按"下一行起始"估算，末行默认 +3s）
 - 播放器热路径二分定位 `Lyrics.indexAt(timeMs)`，O(log n)
-- BOM 嗅探 + UTF-8 校验；GBK/GB18030/UTF-16 明确报错并给出转码指引
+- **GBK / GB18030 解码**：UTF-8 校验失败自动回落（集成 charset4cj）
+- BOM 嗅探 + UTF-8 校验；UTF-16 明确报错并给出转码指引
+- **容错解析**：无小数时间标签 `[00:01]`、负时间截断为 0、秒数 ≥60 按数值计算、时间重叠保留所有行
+- **错误位置信息**：`ParseError` 携带 `ErrorPosition`（行号、列号、字节偏移）
 
 ## 快速开始
 
@@ -24,7 +28,7 @@
 
 # 方式一：中心仓依赖（推荐）
 [dependencies]
-  lrc4cj = "0.1.0"
+  lrc4cj = "0.2.0"
 
 # 方式二：本地路径依赖（开发期）
 [dependencies]
@@ -72,15 +76,15 @@ main() {
 |---|---|---|
 | UTF-8（无 BOM） | ✅ | 默认 |
 | UTF-8（带 BOM） | ✅ | 自动剥离 |
+| GBK / GB18030 | ✅ | UTF-8 校验失败自动回落（`fallbackGbk: true`），集成 charset4cj |
 | UTF-16LE / UTF-16BE | ❌ | 检测到 BOM 即报 `EncodingError`，请先转码 |
-| GBK / GB18030 | ❌ | UTF-8 校验失败即报 `EncodingError`；可引入 `charset4cj` 扩展（需在中心仓确认包名与 API） |
 
 ## API 概览
 
 | 包 | 关键导出 |
 |---|---|
-| `lrc4cj.model` | `LyricWord` `LyricLine` `LyricMeta` `Lyrics` `ParseError` `LrcException` |
-| `lrc4cj.encoding` | `BomKind` `detectBom` `decodeText` |
+| `lrc4cj.model` | `LyricWord` `LyricLine` `LyricMeta` `Lyrics` `ParseError` `LrcException` `ErrorPosition` `FileNameOrder` `FileNameGuess` `parseFileName` `NoPosition` |
+| `lrc4cj.encoding` | `BomKind` `detectBom` `decodeText` `decodeGbk` |
 | `lrc4cj.core` | `parseTimestamp` `parseSrtTime` `formatLrcTime` `formatSrtTime` `detectFormat` `LyricFormat` `LrcParser` `SrtParser` `serializeLrc` `serializeSrt` `lrcToSrt` `srtToLrc` `DocumentParser` |
 | `lrc4cj.sync` | `locateIndex` |
 
@@ -109,10 +113,11 @@ lrc4cj/                              # 动态库项目根目录
 ├── src/
 │   ├── lib.cj                       # 根包占位（package lrc4cj）
 │   ├── model/                       # 数据模型与错误定义
-│   │   ├── types.cj                 #   LyricWord / LyricLine / LyricMeta / Lyrics
-│   │   └── errors.cj                #   ParseError / LrcException
-│   ├── encoding/                    # BOM 探测 + UTF-8 校验
-│   │   └── encoding.cj              #   detectBom / decodeText
+│   │   ├── types.cj                 #   LyricWord / LyricLine / LyricMeta / Lyrics（bestTitle/bestArtist）
+│   │   ├── errors.cj                #   ParseError / LrcException / ErrorPosition
+│   │   └── filename.cj              #   FileNameOrder / FileNameGuess / parseFileName
+│   ├── encoding/                    # BOM 探测 + UTF-8 校验 + GBK/GB18030 回落
+│   │   └── encoding.cj              #   detectBom / decodeText / decodeGbk
 │   ├── core/                        # 时间解析 / 格式探测 / LRC / SRT 解析与序列化
 │   │   ├── timestamp.cj             #   parseTimestamp / parseSrtTime / formatLrcTime / formatSrtTime
 │   │   ├── detect.cj                #   detectFormat / LyricFormat / DocumentParser
@@ -123,10 +128,13 @@ lrc4cj/                              # 动态库项目根目录
 │   │   └── locator.cj               #   locateIndex
 │   └── test/                        # 单元测试（package lrc4cj.test，扁平结构）
 │       ├── helpers.cj               #   测试公共工具（定位 testcase 目录）
-│       ├── timestamp_test.cj        #   时间解析测试（10 例）
-│       ├── parser_lrc_test.cj       #   LRC 解析测试（15 例）
+│       ├── timestamp_test.cj        #   时间解析测试（13 例）
+│       ├── parser_lrc_test.cj       #   LRC 解析测试（19 例）
 │       ├── parser_srt_test.cj       #   SRT 解析测试（10 例）
-│       └── locator_test.cj          #   定位器测试（6 例）
+│       ├── locator_test.cj          #   定位器测试（6 例）
+│       ├── encoding_test.cj         #   编码解码测试（10 例）
+│       ├── filename_test.cj         #   文件名兜底测试（19 例）
+│       └── fixture_test.cj          #   真实样本端到端测试（11 例）
 ├── testcase/                        # 测试素材（27 个样本文件 + README.md）
 └── examples/                        # 示例 workspace（api 示例 + cli 程序）
     ├── cjpm.toml                    # [workspace] members = ["api", "cli"]
@@ -157,7 +165,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（41 例）
+# 2. 运行单元测试（88 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -181,46 +189,45 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 ```
 用法: lrc4cjcli <文件路径> [选项]
       lrc4cjcli --path-env <环境变量名> [选项]
+      lrc4cjcli --stdin [选项]
   默认:         打印时间轴（一次性列出所有行）
   --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）
   --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速
   --srt/-s:     输出 SRT 格式
   --lrc/-l:     输出 LRC 格式
   --plain/-p:   按纯文本解析（无时间轴）
+  --stdin:      从标准输入读取（支持管道，规避路径编码问题）
   --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
 ```
 
-## Windows 中文路径注意事项
+## Windows 中文路径限制
 
-> 仓颉 SDK 1.1.0 在 Windows 上，命令行参数（`argv`）使用系统 ANSI 代码页（GBK/CP936）编码，
-> 而 SDK 内部按 UTF-8 解析字符串。当文件路径包含中文字符时，GBK 字节序列不是合法 UTF-8，
-> 会导致 `IllegalArgumentException: Invalid utf8 byte sequence`。
->
-> **注意**：`chcp 65001` 不能解决此问题——它只改变控制台代码页，不改变 CRT `argv` 的编码方式。
-> 库层面 `Path` / `File.readFrom` 对中文路径完全正常，问题仅出在命令行参数传递。
+**库本身完全支持中文路径**，限制仅在命令行参数传递层
+（Windows CRT argv 使用 ANSI 代码页）。
 
-**Workaround：使用 `--path-env` 从环境变量读取路径**
+如遇 `Invalid utf8 byte sequence`，请改用以下任一方式：
+1. `Get-Content "中文.lrc" -Raw | lrc4cjcli --stdin`
+2. `$env:LRC4CJ_FILE="..."; lrc4cjcli --path-env LRC4CJ_FILE`
+3. 开启系统级 UTF-8（Beta 选项）后重启
 
-环境变量在 Windows 上通过宽字符 API（`GetEnvironmentVariableW`）传递，仓颉 SDK 能正确获取 UTF-8 路径：
+注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
-```bash
-# PowerShell
-$env:LRC4CJ_FILE = "C:\音乐\海底（Live）-凤凰传奇.lrc"
-cjpm run --run-args "--path-env LRC4CJ_FILE"
+## 变更记录
 
-# CMD
-set LRC4CJ_FILE=C:\音乐\海底（Live）-凤凰传奇.lrc
-cjpm run --run-args "--path-env LRC4CJ_FILE"
-```
+### v0.2.0
 
-**替代方案：启用 Windows 系统级 UTF-8 支持**
+- **新增** GBK / GB18030 解码：集成 charset4cj，`decodeText(data, fallbackGbk: true)` 自动回落
+- **新增** 文件名兜底元数据：`parseFileName` 纯函数 + `FileNameOrder` 三值 enum + `Lyrics.bestTitle()` / `bestArtist()`
+- **新增** 错误位置信息：`ErrorPosition` struct（行号、列号、字节偏移），`ParseError` 每个构造器携带位置
+- **新增** 容错解析：无小数时间标签 `[00:01]`、负时间截断为 0、秒数 ≥60 按数值计算
+- **新增** CLI `--stdin`：从标准输入读取，支持管道输入
+- **新增** 真实样本端到端测试集（UTF-8 / GBK / BOM / CRLF / 脏数据 / SRT）
+- **变更** `ParseError` 构造器签名：每个构造器新增 `ErrorPosition` 参数（⚠️ breaking change，0.x 版本允许）
+- 测试数量：41 → 88
 
-Windows 10 1903+ 支持将系统 ANSI 代码页设为 UTF-8：
+### v0.1.0
 
-> 设置 → 时间和语言 → 语言和区域 → 管理语言设置 → 更改系统区域设置 →
-> 勾选 **"Beta 版：使用 Unicode UTF-8 提供全球语言支持"** → 重启
-
-启用后所有程序的 `argv` 均为 UTF-8 编码，可直接传中文路径，无需 `--path-env`。
+- 初始版本：LRC / SRT 解析与序列化、增强 LRC、offset、播放定位、BOM 嗅探、UTF-8 校验
 
 ## 许可证
 

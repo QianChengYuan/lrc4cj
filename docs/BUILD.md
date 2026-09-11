@@ -59,30 +59,33 @@ cjpm build          # 重新构建
 
 ## 二、运行单元测试
 
-测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **41 个测试用例**：
+测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **88 个测试用例**：
 
 | 测试文件 | 用例数 | 覆盖内容 |
 |---|---|---|
-| `timestamp_test.cj` | 10 | LRC/SRT 时间解析、厘秒/毫秒归一化、格式化 |
-| `parser_lrc_test.cj` | 15 | LRC 解析：元数据、多标签、增强、offset、plain、容错 |
+| `timestamp_test.cj` | 13 | LRC/SRT 时间解析、厘秒/毫秒归一化、格式化、无小数容错、负时间截断 |
+| `parser_lrc_test.cj` | 19 | LRC 解析：元数据、多标签、增强、offset、plain、容错（无小数/负时间/重叠/秒≥60） |
 | `parser_srt_test.cj` | 10 | SRT 解析：序号容错、多行正文、时间行探测 |
 | `locator_test.cj` | 6 | 二分定位：空数组、边界、正常定位 |
+| `encoding_test.cj` | 10 | GBK 解码、BOM 嗅探、UTF-16 报错、fallbackGbk 参数 |
+| `filename_test.cj` | 19 | 文件名兜底：parseFileName 切分、bestTitle/bestArtist 懒推断 |
+| `fixture_test.cj` | 11 | 真实样本端到端：UTF-8/GBK/BOM/CRLF/乱序/脏数据/SRT |
 
 ```bash
 # 在 lrc4cj/ 目录下
 cjpm test
 ```
 
-预期输出包含 `success`，表示全部 41 例通过。
+预期输出包含 `success`，表示全部 88 例通过。
 
 ### 测试素材
 
 测试素材位于 `testcase/`（27 个样本文件 + README.md），覆盖：
 
 - 基础 UTF-8 / 中文 UTF-8 / 增强（逐字）/ 多标签 + 负 offset
-- 时间标签变体 / GBK（预期报错）/ BOM + CRLF / 纯文本
-- 乱序时间戳 / SRT 样本 / 仅元数据 / 混合格式
-- 真实歌词（`haidi_live.lrc`，82 行）
+- 时间标签变体 / 中文 GBK / BOM + CRLF / 纯文本
+- 乱序时间戳 / SRT 样本 / 仅元数据 / 脏数据混合
+- 真实歌词（`海底（Live）-凤凰传奇.lrc`，82 行）
 
 > 测试通过 `src/test/helpers.cj` 自动定位 `testcase/` 目录，兼容从工程根目录或子目录运行。
 
@@ -132,12 +135,14 @@ cjpm run --run-args "--help"
 ```
 用法: lrc4cjcli <文件路径> [选项]
       lrc4cjcli --path-env <环境变量名> [选项]
+      lrc4cjcli --stdin [选项]
   默认:         打印时间轴（一次性列出所有行）
   --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）
   --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速
   --srt/-s:     输出 SRT 格式
   --lrc/-l:     输出 LRC 格式
   --plain/-p:   按纯文本解析（无时间轴）
+  --stdin:      从标准输入读取（支持管道，规避路径编码问题）
   --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
 ```
 
@@ -222,7 +227,7 @@ lrc4cj 已发布到仓颉中心仓，直接引用：
 
 ```toml
 [dependencies]
-  lrc4cj = "0.1.0"
+  lrc4cj = "0.2.0"
 ```
 
 ---
@@ -237,29 +242,20 @@ lrc4cj 已发布到仓颉中心仓，直接引用：
 
 ### Q2: 运行时报 IllegalArgumentException: Invalid utf8 byte sequence（含中文路径）
 
-**原因**：Windows CRT 的 `argv` 用系统 ANSI 代码页（GBK/CP936）编码命令行参数，仓颉 SDK 按 UTF-8 解析字符串，GBK 字节序列不是合法 UTF-8 → 报错。`chcp 65001` 无效（只改控制台代码页，不改 CRT argv 编码）。库层面 `Path` / `File.readFrom` 对中文路径完全正常，问题仅在命令行参数传递。
+**库本身完全支持中文路径**，限制仅在命令行参数传递层（Windows CRT argv 使用 ANSI 代码页）。
 
-**解决**：使用 `--path-env` 从环境变量读取路径（环境变量用宽字符 API 传递，仓颉能正确获取 UTF-8）：
+如遇此错误，请改用以下任一方式：
+1. `Get-Content "中文.lrc" -Raw | lrc4cjcli --stdin`
+2. `$env:LRC4CJ_FILE="..."; lrc4cjcli --path-env LRC4CJ_FILE`
+3. 开启系统级 UTF-8（Beta 选项）后重启
 
-```bash
-# PowerShell
-$env:LRC4CJ_FILE = "C:\音乐\海底（Live）-凤凰传奇.lrc"
-cjpm run --run-args "--path-env LRC4CJ_FILE"
-
-# CMD
-set LRC4CJ_FILE=C:\音乐\海底（Live）-凤凰传奇.lrc
-cjpm run --run-args "--path-env LRC4CJ_FILE"
-```
-
-或启用 Windows 系统级 UTF-8 支持：设置 → 时间和语言 → 管理语言设置 → 更改系统区域设置 → 勾选"Beta 版：使用 Unicode UTF-8 提供全球语言支持" → 重启。
+注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ### Q3: 解析报 EncodingError "无 BOM 且非合法 UTF-8"
 
-**原因**：文件可能是 GBK / GB18030 编码。本库仅支持 UTF-8（带/不带 BOM）。
+**原因**：文件可能是 GBK / GB18030 编码，且未启用 GBK 回落。
 
-**解决**：
-1. 将文件转码为 UTF-8 后重试
-2. 或引入 `charset4cj` 扩展（需在中心仓确认包名与 API 后使用）
+**解决**：v0.2.0 起已集成 charset4cj，`LrcParser().parse(path)` 和 `SrtParser().parse(path)` 自动启用 GBK 回落。如使用底层 `decodeText(data)` API，需传 `fallbackGbk: true`。
 
 ### Q4: 解析报 EncodingError "检测到 UTF-16LE/BE BOM"
 
