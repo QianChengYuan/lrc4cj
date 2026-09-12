@@ -1,0 +1,240 @@
+# 更新日志
+
+本项目的所有重要变更都记录在此文件。
+
+格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+> ⚠️ **0.x 阶段说明**：minor 版本号（如 0.2.0 → 0.3.0）**可能包含 breaking change**。
+> 生产环境请锁定精确版本，升级前请阅读本文件的「迁移说明」小节。
+
+---
+
+## [未发布]
+
+暂无。
+
+---
+
+## [0.3.0] - 2026-09-11
+
+### Added
+
+- **WebVTT 解析与序列化**
+  - `WebVttParser`（class <: DocumentParser<Lyrics>）+ `parseWebVttTime` / `formatWebVttTime`
+  - `serializeWebVtt` / `lrcToWebVtt` / `webVttToLrc`
+  - 支持标准时间 `HH:MM:SS.mmm` 与短格式 `MM:SS.mmm`
+  - cue identifier 静默忽略，`NOTE` / `STYLE` 块跳过
+  - 支持 LRC ↔ WebVTT 互转
+
+- **歌词编辑 API `LyricsEditor`**
+  - 增（`addLine` / `insertLine`）、删（`removeLineAt` / `removeEmptyLines`）、改（`updateLineText` / `updateLineStart`）
+  - 合并（`mergeLines`）、拆分（`splitLine`）
+  - 时间轴变换：偏移（`offset`）、缩放（`scaleTime`）
+  - 整理：排序（`sortByTime`）、去重（`deduplicate`）
+  - 元数据：`setTitle` / `setArtist` / `setAlbum`
+  - 支持链式调用，`build()` 返回新 `Lyrics`（不修改原对象）
+
+- **导出能力**
+  - `exportJson`（含 JSON 字符串转义：`"` / `\` / `\n` / `\r` / `\t`）
+  - `exportCsv`（含 CSV 转义：逗号/引号/换行时双引号包裹，内部引号加倍）
+  - `exportPlainText`（每行一首歌词，不含时间戳）
+
+- **Builder 模式 `LyricsBuilder`**
+  - 链式构造 `Lyrics` 对象
+  - 支持元数据、普通行、增强（逐字）行
+  - 构造时自动排序，保证 `lines` 升序契约
+
+- **流式解析**
+  - `parseLrcStream` / `parseSrtStream` / `parseWebVttStream`
+  - 逐行回调，库不持有全部行，内存 O(单行缓冲)
+  - ⚠️ 流式模式**不保证全局有序**，排序由调用方负责
+  - ⚠️ 流式模式**不自动应用 offset**（offset 标签可能在行之后出现），返回 `LyricMeta` 供调用方后处理
+
+- **音轨序号前缀剥离**
+  - `parseFileName` 新增 `stripTrackNumber!: Bool = true` 命名参数
+  - 开启时自动剥离文件名开头的音轨序号前缀（如 `"01 - "`、`"[04] "`、`"02."`）
+  - 剥离规则：2~3 位纯数字（可被 `[]` / `()` 包裹）+ 强分隔符，剩余非空
+  - ⚠️ 已知误伤：`"21 Guns - Green Day"` → `"Guns - Green Day"`，可传 `stripTrackNumber: false` 关闭
+
+### Changed
+
+- `parseFileName` 默认开启音轨序号前缀剥离（`stripTrackNumber: true`）
+  - 对文件名以 2~3 位数字 + 强分隔符开头的场景，推断结果与 v0.2.0 不同
+  - 传 `stripTrackNumber: false` 可恢复旧行为
+- 中心仓元数据更新
+  - `description` 改为「LRC/SRT/WebVTT 歌词与字幕解析与编辑库，支持 JSON/CSV 导出、Builder 模式、流式解析（仓颉语言）」
+  - 新增 tag：`webvtt`、`editor`、`export`
+
+### Fixed
+
+- 无（本版本为纯新增）
+
+### 测试与质量
+
+- 单元测试 **88 → 138 个**，新增 7 个测试套件：
+  `BuilderTests`(5)、`EditorTests`(11)、`ExporterTests`(6)、`WebVttParserTests`(8)、`WebVttTimeTests`(4)、`StreamParserTests`(6)、`FileNameGuessTests` 新增 10 例 stripTrackNumber 用例
+- 引入覆盖率统计：`cjpm build --coverage` + `cjcov --html-details`
+- 项目源码覆盖率 **82.8%**（802/968），超过 >80% 目标
+
+### 迁移说明
+
+**无 breaking change。** 本版本新增 API 均带默认值，现有代码无需修改。
+
+需注意的行为变更（`parseFileName` 默认开启音轨序号前缀剥离）：
+
+```cj
+// v0.2.0: parseFileName("01 - 海底.lrc", TitleFirst) → title="01 - 海底"
+// v0.3.0: parseFileName("01 - 海底.lrc", TitleFirst) → title="海底"（默认剥离序号）
+// 恢复旧行为：
+parseFileName("01 - 海底.lrc", FileNameOrder.TitleFirst, stripTrackNumber: false)
+```
+
+流式解析的行为约定（非破坏性）：
+
+```cj
+// 流式解析不保证有序 —— 若依赖 indexAt 二分定位，需自行排序
+let collected = ArrayList<LyricLine>()
+parseLrcStream(text, { line: LyricLine => collected.add(line) })
+// collected 为原始顺序，需排序后方可用于二分查找
+```
+
+---
+
+## [0.2.0] - 2026-09-11
+
+### Added
+
+- **GBK / GB18030 解码**（集成 `charset4cj`）
+  - GB18030 为 GBK 超集，实现其一即可覆盖
+  - `charset4cj` 采用 MulanPSL-2.0，与本项目许可证一致
+  - 新增 `decodeGbk(data)` 显式 GB18030 解码
+  - `decodeText(data, fallbackGbk!)` 新增 `fallbackGbk` 命名参数
+
+- **统一错误类型增强**
+  - `ErrorPosition`（struct）：行号、列号、字节偏移
+  - `NoPosition`（常量）：无位置信息常量
+  - `LrcException`（class <: Exception）：携带 `ParseError` 的统一异常
+
+- **容错解析**
+  - 无小数时间标签 `[00:12]` → 返回 `Some(12000)`
+  - 负时间截断为 0
+  - 秒数 ≥ 60 按数值计算
+  - 时间重叠保留所有行
+
+- **文件名兜底元数据**
+  - `parseFileName(path, order)` 独立纯函数
+  - `Lyrics.bestTitle()` / `bestArtist()` 成对提供，优先 meta、回落文件名推断
+  - 切分方向默认「歌名在前、歌手在后」（固定约定，非启发式）
+  - `order` 三值 enum：`TitleFirst` / `ArtistFirst` / `NoSplit`
+  - 保守规则：分隔符出现 ≥2 次时不切分
+  - 已知限制：不解析目录名
+
+- **CLI `--stdin`**
+  - 支持管道输入，彻底规避 Windows 中文路径问题
+  - `Get-Content "中文.lrc" -Raw | lrc4cjcli --stdin`
+
+- **真实样本测试集**
+  - `testcase/` 13 份样本纳入单测，覆盖 UTF-8 / GBK / BOM+CRLF / 脏数据 / 增强 LRC / 两位与三位小数时间戳
+
+### Changed
+
+- ⚠️ **【Breaking】`ParseError` 构造器签名变更**
+  - 每个构造器新增 `ErrorPosition` 参数
+  - v0.1.x：`EncodingError(String)` → v0.2.0：`EncodingError(String, ErrorPosition)`
+  - 同理 `InvalidTimestamp` / `MalformedLine` / `UnsupportedFormat` / `IoError`
+  - `ParseError.message()` 输出含位置后缀，如 `"无效的时间标签: abc (行 3, 列 1)"`
+
+### Fixed
+
+- 无（容错解析见上方 Added）
+
+### 测试与质量
+
+- 单元测试 **41 → 88 个**，新增 `EncodingTests`(10)、`FileNameGuessTests`(13)、`BestTitleArtistTests`(6)、`FixtureTests`(11)
+
+### 迁移说明
+
+**v0.1.x → v0.2.0 唯一 breaking change：`ParseError` 构造器签名。**
+
+`ParseError` 每个构造器新增 `ErrorPosition` 参数。如果你的代码 `match` 了 `ParseError`，需要适配新参数：
+
+```cj
+// v0.1.x 写法
+try {
+    let lyrics = LrcParser().parse(path)
+} catch (e: LrcException) {
+    match (e.error) {
+        case ParseError.EncodingError(msg)    => eprintln("编码: ${msg}")
+        case ParseError.IoError(msg)          => eprintln("IO: ${msg}")
+        case _                                => eprintln("其他: ${e.message}")
+    }
+}
+
+// v0.2.0+ 写法
+try {
+    let lyrics = LrcParser().parse(path)
+} catch (e: LrcException) {
+    match (e.error) {
+        case ParseError.EncodingError(msg, pos) =>
+            eprintln("编码: ${msg} (行 ${pos.line})")
+        case ParseError.IoError(msg, _) =>
+            eprintln("IO: ${msg}")
+        case _ =>
+            eprintln("其他: ${e.message}")
+    }
+}
+```
+
+**迁移要点**：
+- 构造处：`EncodingError(msg)` → `EncodingError(msg, NoPosition)`
+- match 处：`case EncodingError(msg)` → `case EncodingError(msg, _)`
+
+**兼容提示**：若希望一段代码同时兼容两个版本，可保留 `catch (e: Exception)` ——
+`LrcException` 作为 `Exception` 的子类仍能被捕获，只是拿不到 `ParseError` 分类信息。
+
+---
+
+## [0.1.0] - 2026-09-10
+
+首个发布版本。
+
+### Added
+
+- 基础 LRC 行级时间轴解析与序列化
+- 增强 LRC 逐字时间轴（`<mm:ss.xx>` 词级高亮）
+- 元数据标签：`[ti]` `[ar]` `[al]` `[by]` `[offset]` `[length]`
+- plain 纯文本歌词模式
+- SRT 字幕读写、LRC ↔ SRT 互转
+- 播放器热路径二分定位 `Lyrics.indexAt(timeMs)`
+- BOM 嗅探与 UTF-8 校验
+- CLI 演示程序与 API 示例集
+- 41 个单元测试
+
+### Fixed
+
+- 播放时间轴偏快：CLI 层误将时间 ×100，已修正单位换算
+- 倍速精度偏差：`stepMs / speed` 整数截断 + `timeMs` 自累加导致误差累积，改用 `MonoTime` 真实时钟驱动
+
+### 已知限制（首发）
+
+- 仅支持 UTF-8 编码，GBK / GB18030 / UTF-16 会报错
+- Windows 下命令行参数传入中文路径会失败（CRT argv 走 ANSI 代码页），
+  需使用 `--path-env` 或开启系统级 UTF-8
+
+---
+
+## 版本时间线
+
+| 版本 | 单测数 | 关键交付 |
+|---|---|---|
+| 0.1.0 | 41 | LRC / SRT 基础解析、二分定位 |
+| 0.2.0 | 88 | GBK 解码、文件名兜底、`--stdin`、统一错误类型 |
+| 0.3.0 | 128 | WebVTT、编辑 API、导出、Builder、流式解析 |
+
+---
+
+## 附注：日期说明
+
+- `v0.1.0` / `v0.2.0` / `v0.3.0` 的具体发布日期请以中心仓（pkg.cangjie-lang.cn）
+  与 GitCode 的 tag 记录为准，本文件中的日期为估算值，**发布前请核对**。

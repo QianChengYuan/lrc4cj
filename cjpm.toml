@@ -1,8 +1,8 @@
 [package]
   cjc-version = "1.1.0"
   name = "lrc4cj"
-  version = "0.2.0"
-  description = "LRC/SRT 歌词与字幕解析库（仓颉语言）"
+  version = "0.3.0"
+  description = "LRC/SRT/WebVTT 歌词与字幕解析与编辑库，支持 JSON/CSV 导出、Builder 模式、流式解析（仓颉语言）"
   # 动态库形态：生成 .dll/.so 供其他工程链接使用。
   # 所有公共 API 位于子包（model / encoding / core / sync）。
   output-type = "dynamic"
@@ -14,7 +14,7 @@
   authors = ["yuan_1992"]                     # 作者 ID 列表
   repository = "https://gitcode.com/yuan_1992/lrc4cj"                # 制品代码仓 URL
   license = ["MulanPSL-2.0"]
-  tag = ["lrc", "srt", "lyrics", "subtitle", "parser"]
+  tag = ["lrc", "srt", "webvtt", "lyrics", "subtitle", "parser", "editor", "export"]
   include = ["src", "testcase", "docs", "examples", "LICENSE"]
   exclude = ["*.bak", "*.cjo", "*.dll", "*.so", "*.dylib"]
 

@@ -111,6 +111,86 @@ class FileNameGuessTests {
         @Expect(guess.title, "")
         @Expect(guess.artist, "")
     }
+
+    // ── 音轨序号前缀剥离（v0.3.0 新增） ──
+
+    // 01 - 海底.mp3 → 剥离 "01 - " → title=海底
+    @TestCase
+    func stripTrackDash() {
+        let guess = parseFileName("01 - 海底.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "海底")
+        @Expect(guess.artist, "")
+    }
+
+    // 02.月亮之上.mp3 → 剥离 "02." → title=月亮之上
+    @TestCase
+    func stripTrackDot() {
+        let guess = parseFileName("02.月亮之上.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "月亮之上")
+        @Expect(guess.artist, "")
+    }
+
+    // 03 荷塘月色.mp3 → 剥离 "03 " → title=荷塘月色
+    @TestCase
+    func stripTrackSpace() {
+        let guess = parseFileName("03 荷塘月色.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "荷塘月色")
+        @Expect(guess.artist, "")
+    }
+
+    // [04] 自由飞翔.mp3 → 剥离 "[04] " → title=自由飞翔
+    @TestCase
+    func stripTrackBracket() {
+        let guess = parseFileName("[04] 自由飞翔.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "自由飞翔")
+        @Expect(guess.artist, "")
+    }
+
+    // 01 - 海底 - 凤凰传奇.mp3 → 剥离 "01 - " → 切分 " - " → title=海底, artist=凤凰传奇
+    @TestCase
+    func stripThenSplitArtist() {
+        let guess = parseFileName("01 - 海底 - 凤凰传奇.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "海底")
+        @Expect(guess.artist, "凤凰传奇")
+    }
+
+    // 7 Years.mp3 → 1 位数字，不剥 → title=7 Years
+    @TestCase
+    func noStripSingleDigit() {
+        let guess = parseFileName("7 Years.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "7 Years")
+    }
+
+    // 1984.mp3 → 4 位数字，不剥 → title=1984
+    @TestCase
+    func noStripFourDigit() {
+        let guess = parseFileName("1984.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "1984")
+    }
+
+    // stripTrackNumber: false → 不剥 → 切分 " - " → title=01, artist=海底
+    @TestCase
+    func stripDisabled() {
+        let guess = parseFileName("01 - 海底.mp3", FileNameOrder.TitleFirst, stripTrackNumber: false)
+        @Expect(guess.title, "01")
+        @Expect(guess.artist, "海底")
+    }
+
+    // 01 - .mp3 → 剥离后剩余为空 → 不剥（条件 4）
+    @TestCase
+    func stripThenEmpty() {
+        let guess = parseFileName("01 - .mp3", FileNameOrder.TitleFirst)
+        // 不剥，baseName = "01 - "，切分后 title=01, artist=""
+        @Expect(guess.title, "01")
+        @Expect(guess.artist, "")
+    }
+
+    // 01海底.mp3 → 数字后无强分隔符 → 不剥（条件 3）
+    @TestCase
+    func stripNoSeparator() {
+        let guess = parseFileName("01海底.mp3", FileNameOrder.TitleFirst)
+        @Expect(guess.title, "01海底")
+    }
 }
 
 @Test

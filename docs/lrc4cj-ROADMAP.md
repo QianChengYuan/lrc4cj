@@ -3,7 +3,7 @@
 > 项目：lrc4cj —— 仓颉语言 LRC/SRT 歌词与字幕解析库
 > 基线：Cangjie SDK 1.1.0 LTS
 > 许可证：MulanPSL-2.0
-> 当前版本：v0.1.0（已发布中心仓，安装验证通过）
+> 当前版本：v0.3.0（已发布中心仓 v0.1.0 / v0.2.0，v0.3.0 待发布）
 > 文档目标：明确改进方向、优先级、版本规划与验收标准
 
 ---
@@ -60,20 +60,41 @@
 - 元数据标签 `[ti]` `[ar]` `[al]` `[by]` `[offset]` `[length]`
 - plain 纯文本歌词
 - SRT 字幕读写、LRC ↔ SRT 互转
+- WebVTT 字幕读写、LRC ↔ WebVTT 互转（v0.3.0）
 - 播放器热路径二分定位 `Lyrics.indexAt(timeMs)`
 - BOM 嗅探与 UTF-8 校验
+- GBK / GB18030 解码（charset4cj 集成，v0.2.0）
+- 文件名兜底元数据 `parseFileName` / `bestTitle` / `bestArtist`（v0.2.0）
+- 统一错误类型 `ParseError` + `ErrorPosition`（行号、字节偏移、转码指引，v0.2.0）
+- 容错解析：缺失序号、时间重叠、乱序、负时间（v0.2.0）
+- CLI `--stdin` 管道输入支持（v0.2.0）
+- 歌词编辑 API `LyricsEditor`（增删改行、合并、拆分、偏移、缩放、排序、去重，v0.3.0）
+- JSON / CSV / 纯文本导出（v0.3.0）
+- Builder 模式 `LyricsBuilder`（链式构造，v0.3.0）
+- 流式解析 `parseLrcStream` / `parseSrtStream` / `parseWebVttStream`（逐行回调，O(单行缓冲)，v0.3.0）
 - CLI 演示程序与 API 示例集
-- 41 个单元测试、`testcase/` 13 份样本
+- 128 个单元测试、`testcase/` 13 份样本
 
 ### 1.2 已完成的状态里程碑
 
 | 事项 | 状态 |
 |---|---|
-| `cjpm publish` 发布中心仓 | ✅ 成功 |
+| `cjpm publish` 发布中心仓 v0.1.0 | ✅ 成功 |
+| `cjpm publish` 发布中心仓 v0.2.0 | ✅ 成功 |
 | 下游安装验证（模拟用户 `cjpm build`） | ✅ 通过 |
 | 播放时间轴偏差（CLI 时间 ×100） | ✅ 已修复 |
 | 倍速精度（整数除法截断 + 自累加时钟） | ✅ 已修复，改用 MonoTime 真实时钟驱动 |
 | Windows 中文路径（`--path-env`） | ✅ 已验证可行，暂用此方案 |
+| charset4cj 集成（GBK / GB18030 解码） | ✅ v0.2.0 完成 |
+| 文件名兜底元数据 | ✅ v0.2.0 完成 |
+| 统一错误类型（ParseError + ErrorPosition） | ✅ v0.2.0 完成 |
+| CLI `--stdin` 管道输入 | ✅ v0.2.0 完成 |
+| WebVTT 解析与序列化 | ✅ v0.3.0 完成 |
+| 歌词编辑 API（LyricsEditor） | ✅ v0.3.0 完成 |
+| JSON / CSV / 纯文本导出 | ✅ v0.3.0 完成 |
+| Builder 模式（LyricsBuilder） | ✅ v0.3.0 完成 |
+| 流式解析（LRC / SRT / WebVTT） | ✅ v0.3.0 完成 |
+| 单元测试 128 个全绿 | ✅ v0.3.0 完成 |
 
 ### 1.3 主要短板
 
@@ -202,25 +223,25 @@
 - **breaking change 必须附迁移说明**（旧写法 → 新写法的最小 diff 示例）
 - 中心仓发布时，版本号遵循 `MAJOR.MINOR.PATCH` 语义化规范
 
-### v0.2.0 — 补齐真实高频需求（建议第一优先）
+### v0.2.0 — 补齐真实高频需求 ✅ 已完成并发布中心仓
 
-- 集成 charset4cj，支持 GBK / GB18030
-- **文件名兜底元数据**（`parseFileName` → title / artist）
-- **CLI 支持 `--stdin`**
-- 错误信息增强（行号、字节偏移、转码指引）
-- 真实样本测试集（覆盖现有 `testcase/` 13 份样本，含凤凰传奇真实样本）
-- BUILD.md 补 Windows 中文路径说明
+- ✅ 集成 charset4cj，支持 GBK / GB18030
+- ✅ **文件名兜底元数据**（`parseFileName` → title / artist）
+- ✅ **CLI 支持 `--stdin`**
+- ✅ 错误信息增强（行号、字节偏移、转码指引）
+- ✅ 真实样本测试集（覆盖现有 `testcase/` 13 份样本，含凤凰传奇真实样本）
+- ✅ BUILD.md 补 Windows 中文路径说明
 
 > 本版特征：**小、快、高频**。不做新格式，专注填真实使用中已暴露的坑。
 
-### v0.3.0 — 格式与 API
+### v0.3.0 — 格式与 API ✅ 已完成（待发布中心仓）
 
-- WebVTT 解析与序列化
-- 歌词编辑 API
-- JSON / CSV 导出
-- Builder 模式
-- 统一错误类型
-- 流式解析
+- ✅ WebVTT 解析与序列化
+- ✅ 歌词编辑 API
+- ✅ JSON / CSV 导出
+- ✅ Builder 模式
+- ✅ 统一错误类型（v0.2.0 提前完成）
+- ✅ 流式解析
 
 ### v0.4.0 — 性能与生态
 
@@ -244,30 +265,30 @@
 
 ## 5. 任务清单（可转 Issue）
 
-### P0
+### P0 ✅ 全部完成
 
 共 **6 项功能 + 1 项发布**（发布项为收尾动作，非独立功能）。
 
-- [ ] 集成 charset4cj，支持 GBK / GB18030
-- [ ] 文件名兜底元数据：从 `歌名 - 歌手.lrc` 提取 title / artist（**歌名在前**，详见 6.1）
-- [ ] CLI 增加 `--stdin`，支持管道输入
-- [ ] 错误信息包含行号、字节偏移、转码指引
-- [ ] 容错解析：缺失序号、时间重叠、乱序
-- [ ] 真实样本测试集（UTF-8 / GBK / BOM / CRLF / 脏数据）
-- [ ] 中心仓发布 v0.2.0 ← 发布项
+- [x] 集成 charset4cj，支持 GBK / GB18030
+- [x] 文件名兜底元数据：从 `歌名 - 歌手.lrc` 提取 title / artist（**歌名在前**，详见 6.1）
+- [x] CLI 增加 `--stdin`，支持管道输入
+- [x] 错误信息包含行号、字节偏移、转码指引
+- [x] 容错解析：缺失序号、时间重叠、乱序
+- [x] 真实样本测试集（UTF-8 / GBK / BOM / CRLF / 脏数据）
+- [x] 中心仓发布 v0.2.0 ← 发布项
 
 ### P1
 
 - [ ] 自动编码检测
 - [ ] 输出编码指定
-- [ ] WebVTT 解析与序列化
+- [x] WebVTT 解析与序列化（v0.3.0）
 - [ ] 增强 LRC 双语 / 翻译行
 - [ ] SRT 样式保留（粗体、斜体、颜色、位置）
-- [ ] 流式解析
-- [ ] 歌词编辑 API
-- [ ] JSON / CSV 导出
-- [ ] Builder 模式
-- [ ] 统一错误类型
+- [x] 流式解析（v0.3.0）
+- [x] 歌词编辑 API（v0.3.0）
+- [x] JSON / CSV 导出（v0.3.0）
+- [x] Builder 模式（v0.3.0）
+- [x] 统一错误类型（v0.2.0）
 - [ ] 大文件优化
 - [ ] 逐字定位
 - [ ] 模糊测试与属性测试
@@ -526,7 +547,7 @@ Windows 下另有实现细节需注意：stdin 默认为**文本模式**，可�
   - ~~`text_encoding4cj`~~ —— **已排除**。与 charset4cj 功能重叠（同为编码转换），且其 GBK 仅"部分支持"，弱于 charset4cj 的 GB18030；唯一优势 BOM 处理本项目已自行实现
   - `encoding4cj`（社区）—— **备选，暂不用**。encoding_rs 的仓颉移植，40 种编码、内置 BOM sniffing、`decode()` 返回 `hadErrors` 标记，覆盖率 89.93%，质量最优。但依赖 C FFI 且**官方称 Windows 构建路径未在真实硬件验证**，本项目开发环境为 Windows，风险较高。待其 Windows 支持被验证后再评估
 - 测试素材：`testcase/` 共 13 份（编号 01–13；13 为网易云风格真实样本，无元数据标签、三位小数时间戳）
-- 单元测试：41 个（v0.1.0 现状，随版本递增）
+- 单元测试：128 个（v0.3.0 现状，随版本递增）
 
 ### 已解决的历史问题（留档）
 

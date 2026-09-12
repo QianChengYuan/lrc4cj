@@ -21,6 +21,12 @@ private let TIMESTAMP_NO_FRAC_PATTERN = Regex(#"^(\d{1,3}):(\d{1,2})$"#)
 // SRT 时间正则：HH:MM:SS,mmm 或 HH:MM:SS.mmm
 private let SRT_TIME_PATTERN = Regex(#"^(\d{1,2}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})$"#)
 
+// WebVTT 时间正则（完整）：HH:MM:SS.mmm
+private let WEBVTT_TIME_FULL_PATTERN = Regex(#"^(\d{1,2}):(\d{1,2}):(\d{1,2})\.(\d{1,3})$"#)
+
+// WebVTT 时间正则（省略小时）：MM:SS.mmm
+private let WEBVTT_TIME_SHORT_PATTERN = Regex(#"^(\d{1,2}):(\d{1,2})\.(\d{1,3})$"#)
+
 // 解析 LRC 时间标签内容（不含方括号），如 "00:12.46"、"00:12:460"、"01:00.00"、"00:12"。
 // 返回毫秒；失败返回 None。
 //
@@ -109,6 +115,66 @@ public func parseSrtTime(s: String): ?Int64 {
     }
 }
 
+// 解析 WebVTT 时间（HH:MM:SS.mmm 或 MM:SS.mmm），返回毫秒；失败返回 None。
+// 与 SRT 的区别：毫秒分隔符为 "." 而非 ","，小时部分可选。
+// 毫秒位数归一化：3 位 ×1、2 位 ×10、1 位 ×100。
+public func parseWebVttTime(s: String): ?Int64 {
+    let trimmed = s.trimAscii()
+    // 先尝试完整格式 HH:MM:SS.mmm
+    match (WEBVTT_TIME_FULL_PATTERN.find(trimmed, group: true)) {
+        case Some(md) =>
+            let hOpt = Int64.tryParse(md.matchString(1))
+            let mOpt = Int64.tryParse(md.matchString(2))
+            let secOpt = Int64.tryParse(md.matchString(3))
+            let msStr = md.matchString(4)
+            let msOpt = Int64.tryParse(msStr)
+            if (let Some(h) <- hOpt) {
+                if (let Some(m) <- mOpt) {
+                    if (let Some(sec) <- secOpt) {
+                        if (let Some(msVal) <- msOpt) {
+                            let msLen = msStr.size
+                            let msNorm = if (msLen == 3) {
+                                msVal
+                            } else if (msLen == 2) {
+                                msVal * 10
+                            } else {
+                                msVal * 100
+                            }
+                            return Some(h * 3600000 + m * 60000 + sec * 1000 + msNorm)
+                        }
+                    }
+                }
+            }
+            return None
+        case None =>
+            // 尝试省略小时格式 MM:SS.mmm
+            match (WEBVTT_TIME_SHORT_PATTERN.find(trimmed, group: true)) {
+            case Some(md) =>
+                let mOpt = Int64.tryParse(md.matchString(1))
+                let secOpt = Int64.tryParse(md.matchString(2))
+                let msStr = md.matchString(3)
+                let msOpt = Int64.tryParse(msStr)
+                if (let Some(m) <- mOpt) {
+                    if (let Some(sec) <- secOpt) {
+                        if (let Some(msVal) <- msOpt) {
+                            let msLen = msStr.size
+                            let msNorm = if (msLen == 3) {
+                                msVal
+                            } else if (msLen == 2) {
+                                msVal * 10
+                            } else {
+                                msVal * 100
+                            }
+                            return Some(m * 60000 + sec * 1000 + msNorm)
+                        }
+                    }
+                }
+                return None
+            case None => return None
+        }
+    }
+}
+
 // 毫秒 → LRC 时间字符串 mm:ss.cc（厘秒，两位小数）。
 // 负值截断为 0。分钟超过 99 时直接输出十进制（长音频容错）。
 public func formatLrcTime(ms: Int64): String {
@@ -137,6 +203,22 @@ public func formatSrtTime(ms: Int64): String {
     let s = totalSec % 60
     let mmm = safe % 1000
     return "${pad2(h)}:${pad2(m)}:${pad2(s)},${pad3(mmm)}"
+}
+
+// 毫秒 → WebVTT 时间字符串 HH:MM:SS.mmm。负值截断为 0。
+// 与 SRT 的区别：毫秒分隔符为 "." 而非 ","。
+public func formatWebVttTime(ms: Int64): String {
+    let safe = if (ms < 0) {
+        Int64(0)
+    } else {
+        ms
+    }
+    let totalSec = safe / 1000
+    let h = totalSec / 3600
+    let m = (totalSec % 3600) / 60
+    let s = totalSec % 60
+    let mmm = safe % 1000
+    return "${pad2(h)}:${pad2(m)}:${pad2(s)}.${pad3(mmm)}"
 }
 
 // 两位补零

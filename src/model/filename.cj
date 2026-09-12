@@ -30,18 +30,31 @@ public struct FileNameGuess {
 //
 // 处理流程：
 // 1. 提取文件名（剥离目录路径与扩展名）
-// 2. NoSplit 或空文件名 → 整体作为 title，artist 留空
-// 3. 按分隔符优先级依次尝试：出现恰好 1 次 → 切分；0 次或 ≥2 次 → 跳过
-// 4. 所有分隔符均未命中 → 不切分，整体作为 title
+// 2. 剥离音轨序号前缀（如 "01 - "、"[04] "，可关闭）
+// 3. NoSplit 或空文件名 → 整体作为 title，artist 留空
+// 4. 按分隔符优先级依次尝试：出现恰好 1 次 → 切分；0 次或 ≥2 次 → 跳过
+// 5. 所有分隔符均未命中 → 不切分，整体作为 title
 //
 // 分隔符优先级（从最具体到最宽松）：
 //   " - " (space+U+002D+space) → "–" (U+2013) → "—" (U+2014) → "－" (U+FF0D) → "-" (U+002D)
 //
 // order: 切分方向约定（见 FileNameOrder）
-public func parseFileName(path: String, order: FileNameOrder): FileNameGuess {
-    let baseName = stripExtension(extractFileName(path))
+// stripTrackNumber: 是否剥离音轨序号前缀（默认开启）
+//   剥离规则：开头 2~3 位纯数字（可能被 [] 或 () 包裹）+ 强分隔符，且剩余非空
+//   已知误伤：`21 Guns - Green Day` 会被剥离为 `Guns - Green Day`（标题少了 `21 `）
+//   可通过 stripTrackNumber: false 关闭
+public func parseFileName(
+    path: String,
+    order: FileNameOrder,
+    stripTrackNumber!: Bool = true
+): FileNameGuess {
+    var baseName = stripExtension(extractFileName(path))
     if (baseName.isEmpty()) {
         return FileNameGuess("", "")
+    }
+    // 剥离音轨序号前缀（在切分之前执行）
+    if (stripTrackNumber) {
+        baseName = stripTrackNumberPrefix(baseName)
     }
     match (order) {
         case FileNameOrder.NoSplit => return FileNameGuess(baseName, "")
@@ -86,4 +99,132 @@ func stripExtension(fileName: String): String {
         case Some(idx) => return fileName[0..idx]
         case None => return fileName
     }
+}
+// 剥离音轨序号前缀。
+//
+// 四条须全满足才剥：
+// 1. 开头是纯数字（可能被 [] 或 () 包裹）
+// 2. 数字位数为 2~3（排除 1 位如 "7 Years" 与 4 位如 "1984"）
+// 3. 后跟强分隔符之一：" - " / ". " / "_" / " "（括号形式后跟空格即可）
+// 4. 剥离后剩余内容非空
+//
+// 匹配示例：
+//   "01 - 海底"       → "海底"
+//   "02.月亮之上"     → "月亮之上"
+//   "03 荷塘月色"     → "荷塘月色"
+//   "[04] 自由飞翔"   → "自由飞翔"
+//   "7 Years"         → 不剥（1 位）
+//   "1984"            → 不剥（4 位）
+func stripTrackNumberPrefix(fileName: String): String {
+    if (fileName.isEmpty()) {
+        return fileName
+    }
+
+    // 尝试括号形式：[NN] 或 (NN) 后跟空格
+    if (fileName.startsWith("[")) {
+        match (fileName.indexOf("]")) {
+            case Some(closeIdx) =>
+                let inner = fileName[1..closeIdx]
+                if (inner.size >= 2 && inner.size <= 3 && isPureDigits(inner)) {
+                    // ] 后须跟空格
+                    let afterClose = fileName[(closeIdx + 1)..fileName.size]
+                    if (afterClose.startsWith(" ")) {
+                        let remaining = afterClose[1..afterClose.size].trimAscii()
+                        if (!remaining.isEmpty()) {
+                            return remaining
+                        }
+                    }
+                }
+            case None => ()
+        }
+    }
+    if (fileName.startsWith("(")) {
+        match (fileName.indexOf(")")) {
+            case Some(closeIdx) =>
+                let inner = fileName[1..closeIdx]
+                if (inner.size >= 2 && inner.size <= 3 && isPureDigits(inner)) {
+                    let afterClose = fileName[(closeIdx + 1)..fileName.size]
+                    if (afterClose.startsWith(" ")) {
+                        let remaining = afterClose[1..afterClose.size].trimAscii()
+                        if (!remaining.isEmpty()) {
+                            return remaining
+                        }
+                    }
+                }
+            case None => ()
+        }
+    }
+
+    // 尝试裸数字形式：NN<sep>
+    if (fileName.size >= 3 && startsWithDigit(fileName)) {
+        let digitCount = countLeadingDigits(fileName)
+        // 位数为 2~3
+        if (digitCount >= 2 && digitCount <= 3) {
+            let afterDigits = fileName[digitCount..fileName.size]
+            // 强分隔符列表（按长度降序，先匹配长的避免短分隔符误匹配）
+            // "." 匹配点号（不论后跟空格与否），覆盖 "02.歌名" 与 "02. 歌名" 两种形式
+            let separators = [" - ", ".", "_", " "]
+            for (sep in separators) {
+                if (afterDigits.startsWith(sep)) {
+                    let remaining = afterDigits[sep.size..afterDigits.size].trimAscii()
+                    if (!remaining.isEmpty()) {
+                        return remaining
+                    }
+                    // 匹配到了但剩余为空，不再尝试更短的分隔符
+                    break
+                }
+            }
+        }
+    }
+
+    return fileName
+}
+
+// 检查字符串是否全由数字字符组成。
+func isPureDigits(s: String): Bool {
+    if (s.isEmpty()) {
+        return false
+    }
+    for (r in s.runes()) {
+        if (!isDigitRune(r)) {
+            return false
+        }
+    }
+    return true
+}
+
+// 检查 Rune 是否为数字字符。
+func isDigitRune(r: Rune): Bool {
+    match (r) {
+        case r"0" => true
+        case r"1" => true
+        case r"2" => true
+        case r"3" => true
+        case r"4" => true
+        case r"5" => true
+        case r"6" => true
+        case r"7" => true
+        case r"8" => true
+        case r"9" => true
+        case _ => false
+    }
+}
+
+// 检查字符串是否以数字字符开头。
+func startsWithDigit(s: String): Bool {
+    let runes = s.toRuneArray()
+    if (runes.size > 0) {
+        return isDigitRune(runes[0])
+    }
+    return false
+}
+
+// 统计字符串开头的连续数字字符位数。
+func countLeadingDigits(s: String): Int64 {
+    let runes = s.toRuneArray()
+    var count = Int64(0)
+    while (count < runes.size && isDigitRune(runes[count])) {
+        count += 1
+    }
+    return count
 }

@@ -20,6 +20,12 @@ _probe/
 # 备份文件
 *.bak
 
+# 覆盖率报告
+coverage_report/
+*.gcov
+*.gcno
+*.gcda
+
 # 操作系统文件
 .DS_Store
 Thumbs.db

@@ -2,17 +2,23 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.2.0
+> 库版本：0.3.0
 
 ## 目录
 
 - [包结构总览](#包结构总览)
 - [lrc4cj.model — 数据模型与错误](#lrc4cjmodel--数据模型与错误)
+- [lrc4cj.model — 文件名兜底元数据](#lrc4cjmodel--文件名兜底元数据)
+- [lrc4cj.model — 歌词编辑器（v0.3.0 新增）](#lrc4cjmodel--歌词编辑器v030-新增)
+- [lrc4cj.model — Builder 模式（v0.3.0 新增）](#lrc4cjmodel--builder-模式v030-新增)
 - [lrc4cj.encoding — 编码探测与解码](#lrc4cjencoding--编码探测与解码)
 - [lrc4cj.core — 解析器与序列化器](#lrc4cjcore--解析器与序列化器)
+- [lrc4cj.core — 导出器（v0.3.0 新增）](#lrc4cjcore--导出器v030-新增)
+- [lrc4cj.core — 流式解析（v0.3.0 新增）](#lrc4cjcore--流式解析v030-新增)
 - [lrc4cj.sync — 二分定位器](#lrc4cjsync--二分定位器)
 - [完整使用示例](#完整使用示例)
 - [v0.2.0 变更摘要](#v020-变更摘要)
+- [v0.3.0 变更摘要](#v030-变更摘要)
 
 ---
 
@@ -20,9 +26,9 @@
 
 ```
 lrc4cj              根包（动态库占位，无公共 API）
-├── lrc4cj.model    数据模型、错误定义、文件名兜底元数据
+├── lrc4cj.model    数据模型、错误定义、文件名兜底元数据、歌词编辑器、Builder
 ├── lrc4cj.encoding BOM 探测 + UTF-8 解码 + GBK/GB18030 回落
-├── lrc4cj.core     时间解析 / 格式探测 / LRC·SRT 解析与序列化
+├── lrc4cj.core     时间解析 / 格式探测 / LRC·SRT·WebVTT 解析与序列化 / 导出器 / 流式解析
 └── lrc4cj.sync     二分查找定位器
 ```
 
@@ -258,16 +264,43 @@ public struct FileNameGuess {
 ### `parseFileName`
 
 ```cangjie
-public func parseFileName(path: String, order: FileNameOrder): FileNameGuess
+public func parseFileName(
+    path: String,
+    order: FileNameOrder,
+    stripTrackNumber!: Bool = true
+): FileNameGuess
 ```
 
 从文件路径推断 `title` / `artist`。纯函数，无副作用，可独立使用。
 
 **处理流程**：
 1. 提取文件名（剥离目录路径与扩展名）
-2. `NoSplit` 或空文件名 → 整体作为 `title`，`artist` 留空
-3. 按分隔符优先级依次尝试：出现恰好 1 次 → 切分；0 次或 ≥2 次 → 跳过
-4. 所有分隔符均未命中 → 不切分，整体作为 `title`
+2. 剥离音轨序号前缀（如 `"01 - "`、`"[04] "`，可关闭）
+3. `NoSplit` 或空文件名 → 整体作为 `title`，`artist` 留空
+4. 按分隔符优先级依次尝试：出现恰好 1 次 → 切分；0 次或 ≥2 次 → 跳过
+5. 所有分隔符均未命中 → 不切分，整体作为 `title`
+
+**音轨序号前缀剥离**（`stripTrackNumber`，默认开启）：
+
+在切分之前，先尝试剥离文件名开头的音轨序号前缀。须同时满足以下条件才剥：
+
+1. 开头是纯数字（可能被 `[]` 或 `()` 包裹）
+2. 数字位数为 2~3（排除 1 位如 `"7 Years"` 与 4 位如 `"1984"`）
+3. 后跟强分隔符之一：`" - "` / `"."` / `"_"` / `" "`（括号形式后跟空格即可）
+4. 剥离后剩余内容非空
+
+| 输入 | 剥离后 |
+|---|---|
+| `"01 - 海底"` | `"海底"` |
+| `"02.月亮之上"` | `"月亮之上"` |
+| `"03 荷塘月色"` | `"荷塘月色"` |
+| `"[04] 自由飞翔"` | `"自由飞翔"` |
+| `"(05) 大漠长河"` | `"大漠长河"` |
+| `"7 Years"` | 不剥（1 位） |
+| `"1984"` | 不剥（4 位） |
+
+> ⚠️ **已知误伤**：`"21 Guns - Green Day"` 会被剥离为 `"Guns - Green Day"`（标题少了 `"21 "`）。
+> 如需避免，传入 `stripTrackNumber: false` 关闭剥离。
 
 **分隔符优先级**（从最具体到最宽松）：
 
@@ -289,6 +322,124 @@ public func parseFileName(path: String, order: FileNameOrder): FileNameGuess
 | `"凤凰传奇 - 海底.lrc"` | `ArtistFirst` | `"海底"` | `"凤凰传奇"` |
 | `"海底.lrc"` | `TitleFirst` | `"海底"` | `""` |
 | `"A - B - C.lrc"` | `TitleFirst` | `"A - B - C"` | `""` |
+| `"01 - 海底.lrc"` | `TitleFirst` | `"海底"` | `""` |
+| `"21 Guns - Green Day.lrc"` | `TitleFirst` | `"Guns"` | `"Green Day"` |
+| `"21 Guns - Green Day.lrc"`（`stripTrackNumber: false`） | `TitleFirst` | `"21 Guns"` | `"Green Day"` |
+
+---
+
+## lrc4cj.model — 歌词编辑器（v0.3.0 新增）
+
+### `LyricsEditor`（class）
+
+链式编辑 API，从现有 `Lyrics` 构造，支持增删改行、合并、拆分、偏移、缩放、排序、去重等操作，最终 `build()` 返回新的 `Lyrics`。
+
+> **设计模式**：Builder 变体。编辑过程中操作内部可变副本，**不修改原 `Lyrics` 的 `lines`**（原对象保持不可变）。
+
+```cangjie
+public class LyricsEditor {
+    public init(lyrics: Lyrics)
+    public func build(): Lyrics
+}
+```
+
+**用法**：
+
+```cangjie
+let edited = LyricsEditor(lyrics)
+    .removeLineAt(0)      // 删除第一行
+    .offset(500)           // 全体 +500ms
+    .deduplicate()         // 去重
+    .build()
+```
+
+#### 增删改行
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `addLine` | `func addLine(start: Int64, text: String): LyricsEditor` | 在末尾添加一行 |
+| `insertLine` | `func insertLine(index: Int64, start: Int64, text: String): LyricsEditor` | 在指定位置插入一行（越界静默忽略） |
+| `removeLineAt` | `func removeLineAt(index: Int64): LyricsEditor` | 删除指定索引的行（越界静默忽略） |
+| `removeEmptyLines` | `func removeEmptyLines(): LyricsEditor` | 删除所有文本为空的行 |
+| `updateLineText` | `func updateLineText(index: Int64, text: String): LyricsEditor` | 修改指定行的文本 |
+| `updateLineStart` | `func updateLineStart(index: Int64, start: Int64): LyricsEditor` | 修改指定行的起始时间 |
+
+#### 合并 / 拆分
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `mergeLines` | `func mergeLines(index: Int64): LyricsEditor` | 合并 `index` 和 `index+1` 行，文本拼接，时间取第一行 |
+| `splitLine` | `func splitLine(index: Int64, pos: Int64): LyricsEditor` | 在指定行的字符位置 `pos` 拆分为两行，第二行时间与原行相同 |
+
+> `splitLine` 的 `pos` 按 Rune（字符）计数，非字节索引。
+
+#### 偏移 / 缩放
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `offset` | `func offset(deltaMs: Int64): LyricsEditor` | 所有行平移 `deltaMs` 毫秒，负值截断为 0 |
+| `scaleTime` | `func scaleTime(numerator: Int64, denominator: Int64): LyricsEditor` | 时间缩放 `start = start * numerator / denominator`，用整数比避免浮点精度 |
+
+> `scaleTime(1, 2)` 为半速（时间 ×2），`scaleTime(2, 1)` 为倍速（时间 ×0.5）。`denominator == 0` 静默忽略。
+
+#### 排序 / 去重
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `sortByTime` | `func sortByTime(): LyricsEditor` | 按 `start` 升序稳定排序 |
+| `deduplicate` | `func deduplicate(): LyricsEditor` | 去除完全相同的行（相同 `start` 且相同 `text`），保留首次出现 |
+
+#### 元数据
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `setTitle` | `func setTitle(title: String): LyricsEditor` | 设置 `meta.title` |
+| `setArtist` | `func setArtist(artist: String): LyricsEditor` | 设置 `meta.artist` |
+| `setAlbum` | `func setAlbum(album: String): LyricsEditor` | 设置 `meta.album` |
+
+---
+
+## lrc4cj.model — Builder 模式（v0.3.0 新增）
+
+### `LyricsBuilder`（class）
+
+链式 API 从零构造 `Lyrics`。与 `LyricsEditor` 的区别：Builder 从零开始（无初始 `Lyrics`），Editor 从现有 `Lyrics` 编辑。
+
+```cangjie
+public class LyricsBuilder {
+    public init()
+    public func build(): Lyrics
+}
+```
+
+**用法**：
+
+```cangjie
+let lyrics = LyricsBuilder()
+    .title("海底").artist("凤凰传奇")
+    .line(12460, "海风吹过沙滩")
+    .line(16280, "浪花拍打海岸")
+    .build()
+```
+
+#### 元数据
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `title` | `func title(value: String): LyricsBuilder` | 设置 `meta.title` |
+| `artist` | `func artist(value: String): LyricsBuilder` | 设置 `meta.artist` |
+| `album` | `func album(value: String): LyricsBuilder` | 设置 `meta.album` |
+| `author` | `func author(value: String): LyricsBuilder` | 设置 `meta.author` |
+| `offset` | `func offset(value: Int64): LyricsBuilder` | 设置 `meta.offset` |
+| `length` | `func length(value: Int64): LyricsBuilder` | 设置 `meta.length` |
+
+#### 添加行
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `line` | `func line(start: Int64, text: String): LyricsBuilder` | 添加一行普通歌词 |
+| `enhancedLine` | `func enhancedLine(start: Int64, words: ArrayList<LyricWord>): LyricsBuilder` | 添加一行增强（逐字）歌词，`text` 自动拼接 |
+| `enhancedLineFromPairs` | `func enhancedLineFromPairs(start: Int64, pairs: Array<(Int64, String)>): LyricsBuilder` | 从 `(start, text)` 对列表构造增强行 |
 
 ---
 
@@ -384,6 +535,14 @@ public func parseSrtTime(s: String): ?Int64
 
 解析 SRT 时间（`HH:MM:SS,mmm` 或 `HH:MM:SS.mmm`），返回毫秒；失败返回 `None`。毫秒位数同样做归一化。
 
+#### `parseWebVttTime`（v0.3.0 新增）
+
+```cangjie
+public func parseWebVttTime(s: String): ?Int64
+```
+
+解析 WebVTT 时间（`HH:MM:SS.mmm` 或 `MM:SS.mmm`），返回毫秒；失败返回 `None`。与 SRT 的区别：毫秒分隔符为 `.` 而非 `,`，小时部分可选。
+
 #### `formatLrcTime`
 
 ```cangjie
@@ -400,6 +559,14 @@ public func formatSrtTime(ms: Int64): String
 
 毫秒 → SRT 时间字符串 `HH:MM:SS,mmm`。负值截断为 0。
 
+#### `formatWebVttTime`（v0.3.0 新增）
+
+```cangjie
+public func formatWebVttTime(ms: Int64): String
+```
+
+毫秒 → WebVTT 时间字符串 `HH:MM:SS.mmm`。负值截断为 0。与 SRT 的区别：毫秒分隔符为 `.` 而非 `,`。
+
 ### 格式探测
 
 #### `LyricFormat`（enum）
@@ -409,6 +576,7 @@ public func formatSrtTime(ms: Int64): String
 public enum LyricFormat {
     | Lrc
     | Srt
+    | WebVtt    // v0.3.0 新增
     | Unknown
 }
 ```
@@ -419,9 +587,10 @@ public enum LyricFormat {
 public func detectFormat(content: Array<UInt8>): LyricFormat
 ```
 
-探测字节流的歌词/字幕格式。编码问题（UTF-16 BOM、非法 UTF-8）不抛异常，返回 `Unknown`；调用方如需严格解码应使用 `LrcParser`/`SrtParser.parse`。
+探测字节流的歌词/字幕格式。编码问题（UTF-16 BOM、非法 UTF-8）不抛异常，返回 `Unknown`；调用方如需严格解码应使用 `LrcParser`/`SrtParser`/`WebVttParser.parse`。
 
-- SRT 特征：含 `"-->"`
+- SRT 特征：含 `"-->"` 且首行非 `"WEBVTT"`
+- WebVTT 特征：首行以 `"WEBVTT"` 开头
 - LRC 特征：含 `[mm:ss.xx]` 时间标签
 
 ### 解析器统一接口
@@ -477,6 +646,30 @@ public class SrtParser <: DocumentParser<Lyrics> {
 
 按空行分块，每块：序号行（容错忽略）+ 时间行（含 `-->`）+ 正文行（可多行）。结束时间在解析侧丢弃（`Lyrics` 模型仅含 `start`），序列化时由 `serializer` 估算。`parse` 自动填充 `fileName` 并启用 GBK 回落。
 
+### WebVTT 解析器（v0.3.0 新增）
+
+#### `WebVttParser`（class <: DocumentParser<Lyrics>）
+
+```cangjie
+public class WebVttParser <: DocumentParser<Lyrics> {
+    public init()
+    public func parse(path: String): Lyrics
+    public func detect(content: Array<UInt8>): Bool
+    public func parseText(text: String, fileName!: ?String = None): Lyrics
+}
+```
+
+解析 WebVTT 字幕文件。WebVTT 规范要点：
+
+- 首行以 `"WEBVTT"` 开头（必须），可跟空格和注释
+- 空行分隔 cue，每个 cue 含可选 identifier + 时间行 + 正文行
+- 时间格式 `HH:MM:SS.mmm` 或 `MM:SS.mmm`（毫秒分隔符为 `.`）
+- `NOTE` 块为注释，`STYLE` 块为样式定义，均跳过
+- cue settings（`align`/`position`/`size`/`line`）在时间行后，解析侧丢弃
+- 正文中的样式标签（`<c>`/`<b>`/`<i>`/`<u>`）原样保留在 `text` 中
+
+`parse` 自动填充 `fileName` 并启用 GBK 回落。
+
 ### 序列化器
 
 #### `serializeLrc`
@@ -504,6 +697,23 @@ public func srtToLrc(lyrics: Lyrics): String
 
 便捷转换函数。`srtToLrc` 丢弃 end 信息，仅用 start。
 
+#### `serializeWebVtt`（v0.3.0 新增）
+
+```cangjie
+public func serializeWebVtt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000): String
+```
+
+将 `Lyrics` 序列化为 WebVTT 文本。输出：`WEBVTT` 头 + 空行 + cue 块（时间行 + 正文）。结束时间估算逻辑同 `serializeSrt`。
+
+#### `lrcToWebVtt` / `webVttToLrc`（v0.3.0 新增）
+
+```cangjie
+public func lrcToWebVtt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000): String
+public func webVttToLrc(lyrics: Lyrics): String
+```
+
+便捷转换函数。`webVttToLrc` 丢弃 end 信息，仅用 start。
+
 #### `DEFAULT_LAST_DURATION_MS`
 
 ```cangjie
@@ -511,6 +721,79 @@ public let DEFAULT_LAST_DURATION_MS = Int64(3000)
 ```
 
 默认末行时长（毫秒），用于 LRC→SRT 转换时估算最后一行的结束时间。
+
+---
+
+## lrc4cj.core — 导出器（v0.3.0 新增）
+
+### `exportJson`
+
+```cangjie
+public func exportJson(lyrics: Lyrics): String
+```
+
+将 `Lyrics` 导出为 JSON 字符串。输出格式：
+
+```json
+{
+  "meta": { "title": "...", "artist": "...", "album": "...", "author": "...", "offset": 0, "length": 0 },
+  "enhanced": false,
+  "lines": [
+    { "start": 12460, "text": "..." },
+    ...
+  ]
+}
+```
+
+> 手动构建 JSON 字符串，不依赖 `stdx.json`，保持轻量无额外依赖。字符串值经 JSON 转义（`"` / `\` / `\n` / `\r` / `\t`）。
+
+### `exportCsv`
+
+```cangjie
+public func exportCsv(lyrics: Lyrics): String
+```
+
+将 `Lyrics` 导出为 CSV 字符串。列：`index, start_ms, start_time, text`。`start_time` 为 LRC 格式 `mm:ss.cc`，便于人工阅读。`text` 字段按 CSV 规范转义（含逗号/引号/换行时用双引号包裹，内部引号加倍）。
+
+### `exportPlainText`
+
+```cangjie
+public func exportPlainText(lyrics: Lyrics): String
+```
+
+将 `Lyrics` 导出为纯文本（每行一首歌词，不含时间戳）。
+
+---
+
+## lrc4cj.core — 流式解析（v0.3.0 新增）
+
+流式解析：逐行回调，库**不持有全部行**。适用于大文件处理与低内存场景。
+
+> **内存契约**（ROADMAP 6.3）：流式模式下库只维护单行缓冲，内存为 **O(单行缓冲)**。不保证全局有序（调用方如需有序须自行排序）。不自动应用 `offset`（`offset` 标签可能在行之后出现，流式模式下行已通过回调发出）。返回 `LyricMeta` 供调用方后处理。
+
+### `parseLrcStream`
+
+```cangjie
+public func parseLrcStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
+```
+
+LRC 流式解析：逐行扫描，遇到时间标签行即通过 `onLine` 回调发出。元数据标签写入返回的 `LyricMeta`。多时间戳行展开为多次回调。不排序、不应用 offset。
+
+### `parseSrtStream`
+
+```cangjie
+public func parseSrtStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
+```
+
+SRT 流式解析：按空行分块，每块解析后通过 `onLine` 回调发出。SRT 无元数据标签，返回空 `LyricMeta`。
+
+### `parseWebVttStream`
+
+```cangjie
+public func parseWebVttStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
+```
+
+WebVTT 流式解析：按空行分块，首块须为 `"WEBVTT"` 头。`NOTE` / `STYLE` 块跳过。返回空 `LyricMeta`。
 
 ---
 
@@ -717,6 +1000,7 @@ main() {
     match (detectFormat(bytes)) {
         case LyricFormat.Lrc     => println("LRC 格式")
         case LyricFormat.Srt     => println("SRT 格式")
+        case LyricFormat.WebVtt  => println("WebVTT 格式")
         case LyricFormat.Unknown => println("未知格式")
     }
 }
@@ -743,6 +1027,14 @@ main() {
     // 独立使用 parseFileName
     let guess = parseFileName("海底 - 凤凰传奇.lrc", FileNameOrder.TitleFirst)
     println("${guess.title} / ${guess.artist}")  // 海底 / 凤凰传奇
+
+    // 音轨序号前缀剥离（默认开启）
+    let guess2 = parseFileName("01 - 海底.lrc", FileNameOrder.TitleFirst)
+    println("${guess2.title} / ${guess2.artist}")  // 海底 /
+
+    // 关闭剥离（避免误伤如 "21 Guns - Green Day"）
+    let guess3 = parseFileName("21 Guns - Green Day.lrc", FileNameOrder.TitleFirst, stripTrackNumber: false)
+    println("${guess3.title} / ${guess3.artist}")  // 21 Guns / Green Day
 }
 ```
 
@@ -803,6 +1095,115 @@ main() {
 }
 ```
 
+### 13. WebVTT 解析与互转（v0.3.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+
+main() {
+    let text = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n第一行\n\n00:00:03.000 --> 00:00:04.000\n第二行"
+    let lyrics = WebVttParser().parseText(text)
+    for (line in lyrics.lines) {
+        println("${formatWebVttTime(line.start)}  ${line.text}")
+    }
+    // WebVTT → LRC
+    let lrcText = webVttToLrc(lyrics)
+    println(lrcText)
+    // LRC → WebVTT
+    let lrcLyrics = LrcParser().parseText("[00:05.00]第五行")
+    let vttText = lrcToWebVtt(lrcLyrics)
+    println(vttText)
+}
+```
+
+### 14. 歌词编辑（v0.3.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+
+main() {
+    let lyrics = LrcParser().parseText("[00:12.46]海风吹过沙滩\n[00:16.28]浪花拍打海岸\n[00:16.28]浪花拍打海岸")
+    let edited = LyricsEditor(lyrics)
+        .offset(500)           // 全体 +500ms
+        .deduplicate()         // 去除重复行
+        .removeEmptyLines()    // 去除空行
+        .setTitle("海底")
+        .setArtist("凤凰传奇")
+        .build()
+    for (line in edited.lines) {
+        println("${formatLrcTime(line.start)}  ${line.text}")
+    }
+    println("歌名: ${edited.meta.title}")
+}
+```
+
+### 15. Builder 模式构造（v0.3.0 新增）
+
+```cangjie
+import lrc4cj.model.*
+import lrc4cj.core.*
+import std.collection.*
+
+main() {
+    let lyrics = LyricsBuilder()
+        .title("海底").artist("凤凰传奇").album("海底")
+        .line(12460, "海风吹过沙滩")
+        .line(16280, "浪花拍打海岸")
+        .build()
+    println("歌名: ${lyrics.meta.title}")
+    println(serializeLrc(lyrics))
+
+    // 构造增强（逐字）行
+    let words = ArrayList<LyricWord>([LyricWord(1000, "海"), LyricWord(1500, "底")])
+    let enhanced = LyricsBuilder()
+        .enhancedLine(1000, words)
+        .build()
+    println("增强: ${enhanced.enhanced}")
+}
+```
+
+### 16. JSON / CSV 导出（v0.3.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+
+main() {
+    let lyrics = LrcParser().parseText("[ti:海底]\n[ar:凤凰传奇]\n[00:12.46]海风吹过沙滩\n[00:16.28]浪花拍打海岸")
+    // JSON 导出
+    let json = exportJson(lyrics)
+    println(json)
+    // CSV 导出
+    let csv = exportCsv(lyrics)
+    println(csv)
+    // 纯文本导出
+    let plain = exportPlainText(lyrics)
+    println(plain)
+}
+```
+
+### 17. 流式解析（v0.3.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+import std.collection.*
+
+main() {
+    let text = "[ti:海底]\n[ar:凤凰传奇]\n[00:12.46]海风吹过沙滩\n[00:16.28]浪花拍打海岸"
+    // 逐行回调，库不持有全部行
+    let collected = ArrayList<LyricLine>()
+    let meta = parseLrcStream(text, { line: LyricLine =>
+        collected.add(line)
+    })
+    println("歌名: ${meta.title}")    // 海底
+    println("歌手: ${meta.artist}")   // 凤凰传奇
+    println("行数: ${collected.size}") // 2
+    // 注意：流式模式不排序、不应用 offset
+}
+
 ---
 
 ## v0.2.0 变更摘要
@@ -815,7 +1216,7 @@ main() {
 | `Lyrics.bestArtist()` | `lrc4cj.model` | 优先元数据，回落文件名推断 |
 | `FileNameOrder`（enum） | `lrc4cj.model` | 文件名切分顺序约定 |
 | `FileNameGuess`（struct） | `lrc4cj.model` | 文件名推断结果 |
-| `parseFileName(path, order)` | `lrc4cj.model` | 纯函数，从路径推断 title/artist |
+| `parseFileName(path, order, stripTrackNumber!)` | `lrc4cj.model` | 纯函数，从路径推断 title/artist，可选剥离音轨序号前缀 |
 | `ErrorPosition`（struct） | `lrc4cj.model` | 错误位置信息（行/列/字节偏移） |
 | `NoPosition`（常量） | `lrc4cj.model` | 无位置信息常量 |
 | `decodeGbk(data)` | `lrc4cj.encoding` | 显式 GB18030 解码 |
@@ -847,3 +1248,44 @@ main() {
 | `[-00:01.00]`（负时间） | 返回 `None` | 返回 `Some(0)` |
 | `sec >= 60` | 返回 `None` | 按数值计算 |
 | GBK 文件 `parse(path)` | 抛 `EncodingError` | 自动回落 GB18030 |
+---
+
+## v0.3.0 变更摘要
+
+### 新增 API
+
+| API | 包 | 说明 |
+|---|---|---|
+| `WebVttParser`（class） | `lrc4cj.core` | WebVTT 字幕解析器 |
+| `parseWebVttTime(s)` | `lrc4cj.core` | 解析 WebVTT 时间（`HH:MM:SS.mmm` / `MM:SS.mmm`） |
+| `formatWebVttTime(ms)` | `lrc4cj.core` | 毫秒 → WebVTT 时间字符串 |
+| `serializeWebVtt(lyrics)` | `lrc4cj.core` | 序列化为 WebVTT 文本 |
+| `lrcToWebVtt(lyrics)` | `lrc4cj.core` | LRC → WebVTT 便捷转换 |
+| `webVttToLrc(lyrics)` | `lrc4cj.core` | WebVTT → LRC 便捷转换 |
+| `LyricFormat.WebVtt` | `lrc4cj.core` | 格式枚举新增 WebVTT |
+| `LyricsEditor`（class） | `lrc4cj.model` | 链式歌词编辑器（增删改行/合并/拆分/偏移/缩放/排序/去重） |
+| `LyricsBuilder`（class） | `lrc4cj.model` | 链式 Builder 模式构造 Lyrics |
+| `exportJson(lyrics)` | `lrc4cj.core` | 导出为 JSON 字符串 |
+| `exportCsv(lyrics)` | `lrc4cj.core` | 导出为 CSV 字符串 |
+| `exportPlainText(lyrics)` | `lrc4cj.core` | 导出为纯文本 |
+| `parseLrcStream(text, onLine)` | `lrc4cj.core` | LRC 流式解析（逐行回调） |
+| `parseSrtStream(text, onLine)` | `lrc4cj.core` | SRT 流式解析 |
+| `parseWebVttStream(text, onLine)` | `lrc4cj.core` | WebVTT 流式解析 |
+
+### 变更 API
+
+| API | 包 | 说明 |
+|---|---|---|
+| `parseFileName(path, order, stripTrackNumber!)` | `lrc4cj.model` | 新增 `stripTrackNumber` 命名参数（默认 `true`），开启时剥离文件名开头的音轨序号前缀 |
+
+### 行为变更
+
+`parseFileName` 默认开启音轨序号前缀剥离（`stripTrackNumber: true`）。对于文件名以 2~3 位数字 + 强分隔符开头的场景（如 `"01 - 海底.lrc"`），推断结果会与 v0.2.0 不同。如需保持旧行为，传入 `stripTrackNumber: false`。
+
+### 无 Breaking Change
+
+v0.3.0 全部为新增 API 或新增带默认值的命名参数，不破坏现有调用，与 v0.2.0 源码兼容。
+
+### 测试覆盖
+
+单元测试从 88 个增至 **128 个**（新增 40 个：WebVTT 12 + 编辑器 11 + 导出器 6 + Builder 5 + 流式解析 6）。

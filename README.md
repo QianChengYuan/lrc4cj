@@ -2,6 +2,8 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
+**当前版本：v0.3.0**（已发布至仓颉中心仓，`lrc4cj = "0.3.0"`）| 仓颉 SDK 1.1.0 LTS
+
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
 ## 特性
@@ -9,15 +11,20 @@
 - 基础 LRC（行级时间轴）
 - 增强 LRC（逐字时间轴 / 卡拉OK，`<mm:ss.xx>字` 标记）
 - 元数据标签：`[ti]` `[ar]` `[al]` `[by]` `[offset]` `[length]`，其余写入 `extra`
-- **文件名兜底元数据**：无 `[ti]` `[ar]` 标签时从文件名推断歌名/歌手（`bestTitle()` / `bestArtist()`）
+- **文件名兜底元数据**：无 `[ti]` `[ar]` 标签时从文件名推断歌名/歌手（`bestTitle()` / `bestArtist()`），支持剥离音轨序号前缀（`stripTrackNumber`）
 - 无时间轴的纯文本歌词（plain 模式）
 - SRT 字幕格式（读写）
-- LRC ↔ SRT 互转（SRT 结束时间按"下一行起始"估算，末行默认 +3s）
+- **WebVTT 字幕格式**（读写）：`WebVttParser` / `serializeWebVtt`，支持 NOTE 块跳过、省略小时格式
+- LRC ↔ SRT ↔ WebVTT 互转
 - 播放器热路径二分定位 `Lyrics.indexAt(timeMs)`，O(log n)
 - **GBK / GB18030 解码**：UTF-8 校验失败自动回落（集成 charset4cj）
 - BOM 嗅探 + UTF-8 校验；UTF-16 明确报错并给出转码指引
 - **容错解析**：无小数时间标签 `[00:01]`、负时间截断为 0、秒数 ≥60 按数值计算、时间重叠保留所有行
 - **错误位置信息**：`ParseError` 携带 `ErrorPosition`（行号、列号、字节偏移）
+- **歌词编辑 API**：`LyricsEditor` 链式编辑（增删改行 / 合并 / 拆分 / 偏移 / 缩放 / 排序 / 去重）
+- **Builder 模式**：`LyricsBuilder` 链式构造 Lyrics
+- **JSON / CSV / 纯文本导出**：`exportJson` / `exportCsv` / `exportPlainText`
+- **流式解析**：`parseLrcStream` / `parseSrtStream` / `parseWebVttStream` 逐行回调，O(单行缓冲)
 
 ## 快速开始
 
@@ -28,7 +35,7 @@
 
 # 方式一：中心仓依赖（推荐）
 [dependencies]
-  lrc4cj = "0.2.0"
+  lrc4cj = "0.3.0"
 
 # 方式二：本地路径依赖（开发期）
 [dependencies]
@@ -133,7 +140,7 @@ lrc4cj/                              # 动态库项目根目录
 │       ├── parser_srt_test.cj       #   SRT 解析测试（10 例）
 │       ├── locator_test.cj          #   定位器测试（6 例）
 │       ├── encoding_test.cj         #   编码解码测试（10 例）
-│       ├── filename_test.cj         #   文件名兜底测试（19 例）
+│       ├── filename_test.cj         #   文件名兜底测试（24 例，含音轨序号剥离 10 例）
 │       └── fixture_test.cj          #   真实样本端到端测试（11 例）
 ├── testcase/                        # 测试素材（27 个样本文件 + README.md）
 └── examples/                        # 示例 workspace（api 示例 + cli 程序）
@@ -165,7 +172,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（88 例）
+# 2. 运行单元测试（138 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -213,6 +220,18 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ## 变更记录
+
+### v0.3.0
+
+- **新增** WebVTT 解析与序列化：`WebVttParser` / `serializeWebVtt` / `lrcToWebVtt` / `webVttToLrc`
+- **新增** 歌词编辑 API：`LyricsEditor` 链式编辑（增删改行 / 合并 / 拆分 / 偏移 / 缩放 / 排序 / 去重）
+- **新增** JSON / CSV / 纯文本导出：`exportJson` / `exportCsv` / `exportPlainText`
+- **新增** Builder 模式：`LyricsBuilder` 链式构造 Lyrics
+- **新增** 流式解析：`parseLrcStream` / `parseSrtStream` / `parseWebVttStream` 逐行回调，O(单行缓冲)
+- **新增** `LyricFormat.WebVtt` 格式枚举，`detectFormat` 支持 WebVTT 探测
+- **新增** `parseFileName` 音轨序号前缀剥离：`stripTrackNumber!: Bool = true`，自动剥离 `"01 - "` / `"[04] "` / `"02."` 等前缀
+- **变更** `parseFileName` 默认开启音轨序号剥离（传 `stripTrackNumber: false` 可关闭）
+- 测试数量：88 → 138
 
 ### v0.2.0
 

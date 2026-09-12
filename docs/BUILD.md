@@ -59,13 +59,18 @@ cjpm build          # 重新构建
 
 ## 二、运行单元测试
 
-测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **88 个测试用例**：
+测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **128 个测试用例**：
 
 | 测试文件 | 用例数 | 覆盖内容 |
 |---|---|---|
-| `timestamp_test.cj` | 13 | LRC/SRT 时间解析、厘秒/毫秒归一化、格式化、无小数容错、负时间截断 |
+| `timestamp_test.cj` | 13 | LRC/SRT/WebVTT 时间解析、厘秒/毫秒归一化、格式化、无小数容错、负时间截断 |
 | `parser_lrc_test.cj` | 19 | LRC 解析：元数据、多标签、增强、offset、plain、容错（无小数/负时间/重叠/秒≥60） |
 | `parser_srt_test.cj` | 10 | SRT 解析：序号容错、多行正文、时间行探测 |
+| `parser_vtt_test.cj` | 12 | WebVTT 解析：WEBVTT 头、NOTE/STYLE 跳过、时间格式、序列化、互转（v0.3.0 新增） |
+| `editor_test.cj` | 11 | 歌词编辑器：增删改行、合并、拆分、偏移、缩放、排序、去重（v0.3.0 新增） |
+| `exporter_test.cj` | 6 | JSON/CSV/纯文本导出、转义正确性（v0.3.0 新增） |
+| `builder_test.cj` | 5 | Builder 模式：元数据、普通行、增强行、链式构造（v0.3.0 新增） |
+| `stream_parser_test.cj` | 6 | 流式解析：LRC/SRT/WebVTT 逐行回调、元数据返回（v0.3.0 新增） |
 | `locator_test.cj` | 6 | 二分定位：空数组、边界、正常定位 |
 | `encoding_test.cj` | 10 | GBK 解码、BOM 嗅探、UTF-16 报错、fallbackGbk 参数 |
 | `filename_test.cj` | 19 | 文件名兜底：parseFileName 切分、bestTitle/bestArtist 懒推断 |
@@ -76,7 +81,7 @@ cjpm build          # 重新构建
 cjpm test
 ```
 
-预期输出包含 `success`，表示全部 88 例通过。
+预期输出包含 `success`，表示全部 128 例通过。
 
 ### 测试素材
 
@@ -227,7 +232,7 @@ lrc4cj 已发布到仓颉中心仓，直接引用：
 
 ```toml
 [dependencies]
-  lrc4cj = "0.2.0"
+  lrc4cj = "0.3.0"
 ```
 
 ---

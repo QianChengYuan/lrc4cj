@@ -15,6 +15,7 @@ import lrc4cj.model.NoPosition
 public enum LyricFormat {
     | Lrc
     | Srt
+    | WebVtt
     | Unknown
 }
 
@@ -39,6 +40,14 @@ public func detectFormat(content: Array<UInt8>): LyricFormat {
     }
     // SRT 特征：含 "-->"
     if (text.contains("-->")) {
+        // WebVTT 特征：首行以 "WEBVTT" 开头
+        let firstLine = match (text.lines().iterator().next()) {
+            case Some(line) => line.trimAscii()
+            case None => ""
+        }
+        if (firstLine.startsWith("WEBVTT")) {
+            return LyricFormat.WebVtt
+        }
         return LyricFormat.Srt
     }
     // LRC 特征：含 [mm:ss.xx] 时间标签

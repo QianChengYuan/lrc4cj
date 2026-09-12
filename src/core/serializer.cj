@@ -92,3 +92,44 @@ public func lrcToSrt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000): Stri
 public func srtToLrc(lyrics: Lyrics): String {
     return serializeLrc(lyrics)
 }
+// 将 Lyrics 序列化为 WebVTT 文本。
+// 结束时间估算逻辑与 SRT 相同：非末行用下一行 start，末行用 start + defaultLastDurationMs。
+// 输出格式：WEBVTT 头 + 空行 + cue 块（时间行 + 正文）。
+public func serializeWebVtt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000): String {
+    let sb = StringBuilder()
+    sb.append("WEBVTT\n\n")
+    let lines = lyrics.lines
+    let n = lines.size
+    var i = 0
+    while (i < n) {
+        let line = lines[i]
+        let start = line.start
+        let end = if (i + 1 < n) {
+            let nextStart = lines[i + 1].start
+            if (nextStart > start) {
+                nextStart
+            } else {
+                start + defaultLastDurationMs
+            }
+        } else {
+            start + defaultLastDurationMs
+        }
+        sb.append("${formatWebVttTime(start)} --> ${formatWebVttTime(end)}\n")
+        sb.append("${line.text}\n")
+        if (i + 1 < n) {
+            sb.append("\n")
+        }
+        i += 1
+    }
+    return sb.toString()
+}
+
+// LRC → WebVTT 便捷转换
+public func lrcToWebVtt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000): String {
+    return serializeWebVtt(lyrics, defaultLastDurationMs: defaultLastDurationMs)
+}
+
+// WebVTT → LRC 便捷转换（end 信息丢弃，仅用 start）
+public func webVttToLrc(lyrics: Lyrics): String {
+    return serializeLrc(lyrics)
+}
