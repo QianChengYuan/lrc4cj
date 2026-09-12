@@ -14,7 +14,7 @@
   authors = ["yuan_1992"]                     # 作者 ID 列表
   repository = "https://gitcode.com/yuan_1992/lrc4cj"                # 制品代码仓 URL
   license = ["MulanPSL-2.0"]
-  tag = ["lrc", "srt", "webvtt", "lyrics", "subtitle", "parser", "editor", "export"]
+  tag = ["lrc", "srt", "webvtt", "lyrics", "subtitle"]
   include = ["src", "testcase", "docs", "examples", "LICENSE"]
   exclude = ["*.bak", "*.cjo", "*.dll", "*.so", "*.dylib"]
 
