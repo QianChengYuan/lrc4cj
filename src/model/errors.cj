@@ -26,7 +26,7 @@ public struct ErrorPosition {
 }
 
 // 无位置信息常量（文件级错误如编码不支持、IO 失败）。
-public let NoPosition = ErrorPosition()
+public let NoPosition: ErrorPosition = ErrorPosition()
 
 // 解析错误分类。每个构造器携带描述文本与位置信息。
 // 可被 match 用于精细错误处理；也可通过 LrcException.error 取出后分类处理。
