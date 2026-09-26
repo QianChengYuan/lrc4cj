@@ -2,7 +2,7 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.3.0
+> 库版本：0.4.0
 
 ## 目录
 
@@ -11,14 +11,19 @@
 - [lrc4cj.model — 文件名兜底元数据](#lrc4cjmodel--文件名兜底元数据)
 - [lrc4cj.model — 歌词编辑器（v0.3.0 新增）](#lrc4cjmodel--歌词编辑器v030-新增)
 - [lrc4cj.model — Builder 模式（v0.3.0 新增）](#lrc4cjmodel--builder-模式v030-新增)
+- [lrc4cj.model — 逐字定位（v0.4.0 新增）](#lrc4cjmodel--逐字定位v040-新增)
+- [lrc4cj.model — 播放器同步器（v0.4.0 新增）](#lrc4cjmodel--播放器同步器v040-新增)
+- [lrc4cj.model — 双语歌词配对（v0.4.0 新增）](#lrc4cjmodel--双语歌词配对v040-新增)
 - [lrc4cj.encoding — 编码探测与解码](#lrc4cjencoding--编码探测与解码)
 - [lrc4cj.core — 解析器与序列化器](#lrc4cjcore--解析器与序列化器)
+- [lrc4cj.core — ASS/SSA 解析器（v0.4.0 新增）](#lrc4cjcore--assssa-解析器v040-新增)
 - [lrc4cj.core — 导出器（v0.3.0 新增）](#lrc4cjcore--导出器v030-新增)
 - [lrc4cj.core — 流式解析（v0.3.0 新增）](#lrc4cjcore--流式解析v030-新增)
 - [lrc4cj.sync — 二分定位器](#lrc4cjsync--二分定位器)
 - [完整使用示例](#完整使用示例)
 - [v0.2.0 变更摘要](#v020-变更摘要)
 - [v0.3.0 变更摘要](#v030-变更摘要)
+- [v0.4.0 变更摘要](#v040-变更摘要)
 
 ---
 
@@ -26,9 +31,9 @@
 
 ```
 lrc4cj              根包（动态库占位，无公共 API）
-├── lrc4cj.model    数据模型、错误定义、文件名兜底元数据、歌词编辑器、Builder
+├── lrc4cj.model    数据模型、错误定义、文件名兜底元数据、歌词编辑器、Builder、逐字定位、播放器同步器、双语配对
 ├── lrc4cj.encoding BOM 探测 + UTF-8 解码 + GBK/GB18030 回落
-├── lrc4cj.core     时间解析 / 格式探测 / LRC·SRT·WebVTT 解析与序列化 / 导出器 / 流式解析
+├── lrc4cj.core     时间解析 / 格式探测 / LRC·SRT·WebVTT·ASS 解析与序列化 / 导出器 / 流式解析
 └── lrc4cj.sync     二分查找定位器
 ```
 
@@ -131,6 +136,8 @@ public class LyricMeta {
 | `bestTitle` | `func bestTitle(): String` | 优先取 `meta.title`，为空时回落文件名推断（ROADMAP 6.1） |
 | `bestArtist` | `func bestArtist(): String` | 优先取 `meta.artist`，为空时回落文件名推断 |
 | `indexAt` | `func indexAt(timeMs: Int64): ?Int64` | 返回最后一个 `start <= timeMs` 的行索引；无匹配返回 `None`。O(log n) |
+| `locateWord` | `func locateWord(timeMs: Int64): ?WordPosition` | 逐字定位：返回当前行索引+当前字索引（v0.4.0 新增） |
+| `currentWord` | `func currentWord(timeMs: Int64): ?LyricWord` | 便捷获取当前正在高亮的字（v0.4.0 新增） |
 | `applyOffset` | `func applyOffset(deltaMs: Int64): ArrayList<LyricLine>` | 对所有行平移 `deltaMs` 毫秒，返回新列表（不修改原 `lines`，负值截断 0） |
 
 ```cangjie
@@ -143,6 +150,8 @@ public class Lyrics {
     public func bestTitle(): String
     public func bestArtist(): String
     public func indexAt(timeMs: Int64): ?Int64
+    public func locateWord(timeMs: Int64): ?WordPosition
+    public func currentWord(timeMs: Int64): ?LyricWord
     public func applyOffset(deltaMs: Int64): ArrayList<LyricLine>
 }
 ```
@@ -443,6 +452,143 @@ let lyrics = LyricsBuilder()
 
 ---
 
+## lrc4cj.model — 逐字定位（v0.4.0 新增）
+
+### `WordPosition`（struct）
+
+逐字定位结果。`lineIndex` 为当前行在 `lyrics.lines` 中的索引，`wordIndex` 为当前字在该行 `words` 中的索引（非增强行为 0）。
+
+```cangjie
+public struct WordPosition {
+    public let lineIndex: Int64
+    public let wordIndex: Int64
+    public init(lineIndex: Int64, wordIndex: Int64)
+}
+```
+
+### `Lyrics.locateWord`
+
+```cangjie
+public func locateWord(timeMs: Int64): ?WordPosition
+```
+
+逐字定位：给定播放位置（毫秒），返回当前行索引和当前字索引。
+
+**行为约定**：
+1. 先用 `indexAt` 定位当前行，无匹配（空歌词或未到首行）返回 `None`
+2. 非增强行（无 `words`）：`wordIndex` 为 0（整行高亮）
+3. 增强行：`wordIndex` 为该行 `words` 中最后一个 `word.start <= timeMs` 的索引（`words` 须按 `start` 升序，由解析器保证）
+4. 若 `timeMs` 早于首个 `word.start`，`wordIndex` 为 0（行已开始，高亮首字）
+
+**典型用法**（卡拉OK 滚动）：
+
+```cangjie
+match (lyrics.locateWord(timeMs)) {
+    case Some(pos) =>
+        let line = lyrics.lines[pos.lineIndex]
+        if (line.isEnhanced()) {
+            let word = line.words[pos.wordIndex]
+            // 高亮 word.text
+        }
+    case None => () // 尚未到首行
+}
+```
+
+### `Lyrics.currentWord`
+
+```cangjie
+public func currentWord(timeMs: Int64): ?LyricWord
+```
+
+便捷方法：返回当前正在高亮的字。非增强行或无匹配时返回 `None`。
+
+---
+
+## lrc4cj.model — 播放器同步器（v0.4.0 新增）
+
+### `LyricsSynchronizer`（class）
+
+封装"检测行/字变化并触发回调"的常用逻辑。播放器每帧调用 `update(timeMs)`，同步器检测当前行/字是否变化，仅在变化时触发回调，避免播放器重复处理同一行。
+
+> **设计模式**：观察者/回调模式。持有 `Lyrics` 引用与上次行/字索引，`update()` 时检测变化并触发回调。
+
+```cangjie
+public class LyricsSynchronizer {
+    public init(lyrics: Lyrics)
+    public func onLineChange(callback: (Int64, LyricLine) -> Unit): LyricsSynchronizer
+    public func onWordChange(callback: (Int64, LyricWord) -> Unit): LyricsSynchronizer
+    public func update(timeMs: Int64): Unit
+    public func currentLineIndex(): ?Int64
+    public func reset(): Unit
+}
+```
+
+**用法**：
+
+```cangjie
+let sync = LyricsSynchronizer(lyrics)
+    .onLineChange({ idx, line => println("行 ${idx}: ${line.text}") })
+    .onWordChange({ lineIdx, word => println("字: ${word.text}") })
+// 播放循环中：
+sync.update(currentTimeMs)
+```
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `onLineChange` | `func onLineChange(callback: (Int64, LyricLine) -> Unit): LyricsSynchronizer` | 设置行变化回调。参数：(行索引, 行对象)。仅在行索引变化时触发（首次命中某行时也会触发）。返回 `this` 支持链式 |
+| `onWordChange` | `func onWordChange(callback: (Int64, LyricWord) -> Unit): LyricsSynchronizer` | 设置字变化回调。参数：(行索引, 当前字)。仅在字索引变化时触发。非增强行不触发。返回 `this` 支持链式 |
+| `update` | `func update(timeMs: Int64): Unit` | 更新播放位置（毫秒），检测行/字变化并触发回调。无匹配时不触发回调但重置内部状态 |
+| `currentLineIndex` | `func currentLineIndex(): ?Int64` | 当前行索引（未到首行或空歌词返回 `None`） |
+| `reset` | `func reset(): Unit` | 重置同步器状态（下次 `update` 会重新触发回调） |
+
+---
+
+## lrc4cj.model — 双语歌词配对（v0.4.0 新增）
+
+### `BilingualPair`（struct）
+
+双语行对。`original` 为原文行（同时间戳的第一行），`translation` 为翻译行（同时间戳的第二行，可能没有），`extra` 为额外的同时间戳行（第三行及以后，如罗马音）。
+
+```cangjie
+public struct BilingualPair {
+    public let original: LyricLine
+    public let translation: ?LyricLine
+    public let extra: ArrayList<LyricLine>
+    public init(original: LyricLine, translation: ?LyricLine, extra: ArrayList<LyricLine>)
+}
+```
+
+### `pairBilingual`
+
+```cangjie
+public func pairBilingual(lines: ArrayList<LyricLine>): ArrayList<BilingualPair>
+```
+
+将歌词行按时间戳配对为双语行。
+
+**规则**：
+- 相同 `start` 的连续行归为一组
+- 每组第一行为 `original`，第二行为 `translation`（如有），其余为 `extra`
+- `lines` 须已按 `start` 升序排列（由 `Lyrics` 构造保证）
+
+**示例**：
+
+```
+[00:12.46]海风吹过沙滩     → BilingualPair(original=行0, translation=行1)
+[00:12.46]Sea wind blows
+[00:16.28]浪花拍打海岸     → BilingualPair(original=行2, translation=None)
+```
+
+### `extractTranslations`
+
+```cangjie
+public func extractTranslations(lines: ArrayList<LyricLine>): ArrayList<(Int64, String)>
+```
+
+提取所有翻译文本（忽略无翻译的行）。返回 `(行索引, 翻译文本)` 列表，行索引对应原 `lines` 中的位置（翻译行在原文行后一行）。
+
+---
+
 ## lrc4cj.encoding — 编码探测与解码
 
 ### `BomKind`（enum）
@@ -577,6 +723,7 @@ public enum LyricFormat {
     | Lrc
     | Srt
     | WebVtt    // v0.3.0 新增
+    | Ass       // v0.4.0 新增
     | Unknown
 }
 ```
@@ -587,11 +734,12 @@ public enum LyricFormat {
 public func detectFormat(content: Array<UInt8>): LyricFormat
 ```
 
-探测字节流的歌词/字幕格式。编码问题（UTF-16 BOM、非法 UTF-8）不抛异常，返回 `Unknown`；调用方如需严格解码应使用 `LrcParser`/`SrtParser`/`WebVttParser.parse`。
+探测字节流的歌词/字幕格式。编码问题（UTF-16 BOM、非法 UTF-8）不抛异常，返回 `Unknown`；调用方如需严格解码应使用 `LrcParser`/`SrtParser`/`WebVttParser`/`AssParser.parse`。
 
 - SRT 特征：含 `"-->"` 且首行非 `"WEBVTT"`
 - WebVTT 特征：首行以 `"WEBVTT"` 开头
 - LRC 特征：含 `[mm:ss.xx]` 时间标签
+- ASS/SSA 特征：含 `[Script Info]` 区段头（v0.4.0 新增）
 
 ### 解析器统一接口
 
@@ -667,6 +815,40 @@ public class WebVttParser <: DocumentParser<Lyrics> {
 - `NOTE` 块为注释，`STYLE` 块为样式定义，均跳过
 - cue settings（`align`/`position`/`size`/`line`）在时间行后，解析侧丢弃
 - 正文中的样式标签（`<c>`/`<b>`/`<i>`/`<u>`）原样保留在 `text` 中
+
+`parse` 自动填充 `fileName` 并启用 GBK 回落。
+
+### ASS/SSA 解析器（v0.4.0 新增）
+
+#### `AssParser`（class <: DocumentParser<Lyrics>）
+
+```cangjie
+public class AssParser <: DocumentParser<Lyrics> {
+    public init()
+    public func parse(path: String): Lyrics
+    public func detect(content: Array<UInt8>): Bool
+    public func parseText(text: String, fileName!: ?String = None): Lyrics
+}
+```
+
+解析 ASS/SSA 字幕文件的基础结构。ASS (Advanced SubStation Alpha) / SSA (SubStation Alpha) 格式要点：
+
+- 区段结构：`[Script Info]` / `[V4+ Styles]` / `[Events]`
+- `[Events]` 含 `Format:` 和 `Dialogue:` 行
+- 时间格式 `H:MM:SS.cc`（百分之一秒，**不是毫秒**）
+- 文本可能含样式标签 `{\b1}粗体{\b0}` 等，基础解析原样保留
+
+**解析范围**（基础解析，不渲染）：
+- 提取 `[Events]` 区段的 `Dialogue` 行
+- 解析 `Start` 时间 → `LyricLine.start`（毫秒）
+- `End` 时间丢弃（与 SRT 一致，`Lyrics` 模型仅含 `start`）
+- 文本原样保留（含样式标签），不渲染
+- `[Script Info]` 的 `Title` 写入 `meta.title`
+- `Comment` 行跳过
+
+**时间转换**：`H:MM:SS.cc` → 毫秒，公式 `h * 3600000 + m * 60000 + sec * 1000 + centi * 10`。例：`0:00:01.00` → 1000ms，`1:23:45.67` → 5025670ms。
+
+**Dialogue 行分割**：按 `Format:` 定义的字段数分割前 n-1 个字段（按逗号），第 n 个字段（`Text`）保留剩余部分（可能含逗号）。
 
 `parse` 自动填充 `fileName` 并启用 GBK 回落。
 
@@ -1204,6 +1386,106 @@ main() {
     // 注意：流式模式不排序、不应用 offset
 }
 
+### 18. 逐字定位（v0.4.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+
+main() {
+    let text = "[00:01.00]<00:01.00>海<00:01.50>底<00:02.00>世<00:02.50>界"
+    let lyrics = LrcParser().parseText(text)
+    // 逐字定位：给定播放位置，返回当前行+字索引
+    match (lyrics.locateWord(1800)) {
+        case Some(pos) =>
+            let line = lyrics.lines[pos.lineIndex]
+            println("行 ${pos.lineIndex}, 字 ${pos.wordIndex}")
+            if (line.isEnhanced()) {
+                println("当前字: ${line.words[pos.wordIndex].text}")  // 底
+            }
+        case None => println("尚未到首行")
+    }
+    // 便捷方法：直接获取当前字
+    match (lyrics.currentWord(1800)) {
+        case Some(word) => println("当前字: ${word.text}")  // 底
+        case None => ()
+    }
+}
+```
+
+### 19. 播放器同步器（v0.4.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+
+main() {
+    let text = "[00:01.00]<00:01.00>海<00:01.50>底<00:02.00>世<00:02.50>界"
+    let lyrics = LrcParser().parseText(text)
+    let sync = LyricsSynchronizer(lyrics)
+        .onLineChange({ idx, line => println("▶ 行 ${idx}: ${line.text}") })
+        .onWordChange({ lineIdx, word => println("  字: ${word.text}") })
+    // 模拟播放循环
+    var t = Int64(0)
+    while (t < 3000) {
+        sync.update(t)
+        t += 500
+    }
+    // 重置后下次 update 会重新触发回调
+    sync.reset()
+}
+```
+
+### 20. 双语歌词配对（v0.4.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+import std.collection.*
+
+main() {
+    // 双语 LRC：同时间戳两行（原文+翻译）
+    let text = "[00:12.46]海风吹过沙滩\n[00:12.46]Sea wind blows\n[00:16.28]浪花拍打海岸"
+    let lyrics = LrcParser().parseText(text)
+    // 配对为双语行
+    let pairs = pairBilingual(lyrics.lines)
+    for (pair in pairs) {
+        println("原文: ${pair.original.text}")
+        match (pair.translation) {
+            case Some(t) => println("翻译: ${t.text}")
+            case None => println("(无翻译)")
+        }
+    }
+    // 提取所有翻译文本
+    let translations = extractTranslations(lyrics.lines)
+    for ((idx, text) in translations) {
+        println("行 ${idx}: ${text}")
+    }
+}
+```
+
+### 21. ASS/SSA 解析（v0.4.0 新增）
+
+```cangjie
+import lrc4cj.core.*
+import lrc4cj.model.*
+
+main() {
+    let text = "[Script Info]\nTitle: 测试字幕\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,第一行字幕\nDialogue: 0,0:00:04.50,0:00:06.00,Default,,0,0,0,,第二行字幕"
+    let lyrics = AssParser().parseText(text)
+    println("标题: ${lyrics.meta.title}")  // 测试字幕
+    for (line in lyrics.lines) {
+        println("${line.start}ms  ${line.text}")
+    }
+    // 格式探测
+    let bytes = text.toArray()
+    match (detectFormat(bytes)) {
+        case LyricFormat.Ass => println("ASS 格式")
+        case _ => println("其他格式")
+    }
+}
+```
+
 ---
 
 ## v0.2.0 变更摘要
@@ -1288,4 +1570,30 @@ v0.3.0 全部为新增 API 或新增带默认值的命名参数，不破坏现�
 
 ### 测试覆盖
 
-单元测试从 88 个增至 **128 个**（新增 40 个：WebVTT 12 + 编辑器 11 + 导出器 6 + Builder 5 + 流式解析 6）。
+单元测试从 88 个增至 **138 个**（新增 50 个：WebVTT 12 + 编辑器 11 + 导出器 6 + Builder 5 + 流式解析 6 + stripTrackNumber 10）。
+
+---
+
+## v0.4.0 变更摘要
+
+### 新增 API
+
+| API | 包 | 说明 |
+|---|---|---|
+| `WordPosition`（struct） | `lrc4cj.model` | 逐字定位结果（行索引+字索引） |
+| `Lyrics.locateWord(timeMs)` | `lrc4cj.model` | 逐字定位：返回当前行索引+当前字索引 |
+| `Lyrics.currentWord(timeMs)` | `lrc4cj.model` | 便捷获取当前正在高亮的字 |
+| `LyricsSynchronizer`（class） | `lrc4cj.model` | 播放器同步器（行/字变化检测+事件回调） |
+| `BilingualPair`（struct） | `lrc4cj.model` | 双语行对（原文+翻译+额外行） |
+| `pairBilingual(lines)` | `lrc4cj.model` | 将歌词行按时间戳配对为双语行 |
+| `extractTranslations(lines)` | `lrc4cj.model` | 提取所有翻译文本 |
+| `AssParser`（class） | `lrc4cj.core` | ASS/SSA 字幕基础解析器 |
+| `LyricFormat.Ass` | `lrc4cj.core` | 格式枚举新增 ASS/SSA |
+
+### 无 Breaking Change
+
+v0.4.0 全部为新增 API，不破坏现有调用，与 v0.3.0 源码兼容。
+
+### 测试覆盖
+
+单元测试从 138 个增至 **188 个**（新增 50 个：逐字定位 12 + 同步器 11 + 双语配对 7 + ASS 解析 10 + 模糊/属性测试 10）。
