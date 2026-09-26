@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.3.0**（已发布至仓颉中心仓，`lrc4cj = "0.3.0"`）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.4.0**（已发布至仓颉中心仓，`lrc4cj = "0.4.0"`）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -25,6 +25,10 @@
 - **Builder 模式**：`LyricsBuilder` 链式构造 Lyrics
 - **JSON / CSV / 纯文本导出**：`exportJson` / `exportCsv` / `exportPlainText`
 - **流式解析**：`parseLrcStream` / `parseSrtStream` / `parseWebVttStream` 逐行回调，O(单行缓冲)
+- **逐字定位**：`Lyrics.locateWord(timeMs)` 返回行索引+字索引，`currentWord()` 便捷获取当前字
+- **播放器同步器**：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange`）
+- **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
+- **ASS/SSA 基础解析**：`AssParser` 解析 ASS/SSA 字幕，保留样式标签
 
 ## 快速开始
 
@@ -172,7 +176,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（138 例）
+# 2. 运行单元测试（188 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -233,7 +237,16 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 - **变更** `parseFileName` 默认开启音轨序号剥离（传 `stripTrackNumber: false` 可关闭）
 - 测试数量：88 → 138
 
-### v0.2.0
+### v0.4.0
+
+- **新增** 逐字定位：`Lyrics.locateWord(timeMs)` 返回 `WordPosition`（行索引+字索引），`currentWord()` 便捷获取当前字
+- **新增** 播放器同步器：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange` / `update` / `reset`）
+- **新增** 双语歌词配对：`pairBilingual()` / `extractTranslations()` / `BilingualPair`
+- **新增** ASS/SSA 基础解析：`AssParser` / `LyricFormat.Ass`，保留样式标签
+- **新增** 模糊测试与属性测试：随机输入不崩溃、解析/序列化往返一致
+- 测试数量：138 → 188
+
+### v0.3.0
 
 - **新增** GBK / GB18030 解码：集成 charset4cj，`decodeText(data, fallbackGbk: true)` 自动回落
 - **新增** 文件名兜底元数据：`parseFileName` 纯函数 + `FileNameOrder` 三值 enum + `Lyrics.bestTitle()` / `bestArtist()`

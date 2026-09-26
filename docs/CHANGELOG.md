@@ -16,6 +16,50 @@
 
 ---
 
+## [0.4.0] - 2026-09-26
+
+### Added
+
+- **逐字定位**
+  - `WordPosition` struct（lineIndex + wordIndex）
+  - `Lyrics.locateWord(timeMs): ?WordPosition` — 定位当前行和字
+  - `Lyrics.currentWord(timeMs): ?LyricWord` — 便捷获取当前高亮字
+
+- **播放器同步器 `LyricsSynchronizer`**
+  - 封装"检测行/字变化并触发回调"的常用逻辑
+  - `onLineChange(callback)` / `onWordChange(callback)` 链式设置回调
+  - `update(timeMs)` 检测变化并触发回调，`reset()` 重置状态
+  - `currentLineIndex()` 获取当前行索引
+
+- **双语歌词配对**
+  - `BilingualPair` struct（original + translation + extra）
+  - `pairBilingual(lines)` — 将同时间戳行配对为原文+翻译
+  - `extractTranslations(lines)` — 提取所有翻译文本
+
+- **ASS/SSA 基础解析**
+  - `AssParser`（class <: DocumentParser<Lyrics>）
+  - `LyricFormat.Ass` 格式枚举，`detectFormat` 支持 ASS 探测
+  - 解析 [Events] 区段 Dialogue 行，提取 Start 时间和 Text
+  - 样式标签（`{\b1}` 等）原样保留，不渲染
+  - [Script Info] 的 Title 写入 meta.title
+
+- **模糊测试与属性测试**
+  - 随机输入不崩溃（LRC / SRT）
+  - 解析 → 序列化 → 再解析往返一致
+  - LRC ↔ SRT 转换保持行数和时间
+  - indexAt 单调性、locateWord 一致性
+
+### 测试与质量
+
+- 单元测试 **138 → 188 个**，新增 5 个测试套件：
+  `WordLocatorTests`(12)、`SynchronizerTests`(11)、`BilingualTests`(7)、`AssParserTests`(10)、`FuzzPropertyTests`(10)
+
+### 迁移说明
+
+**无 breaking change。** 本版本全部为新增 API，现有代码无需修改。
+
+---
+
 ## [0.3.0] - 2026-09-11
 
 ### Added

@@ -123,6 +123,61 @@ public class Lyrics {
         return locateIndex(this.starts, timeMs)
     }
 
+    // 逐字定位：给定播放位置（毫秒），返回当前行索引和当前字索引。
+    //
+    // 行为约定：
+    // - 先用 indexAt 定位当前行，无匹配则返回 None
+    // - 非增强行（无 words）：wordIndex 为 0（整行高亮）
+    // - 增强行：wordIndex 为该行 words 中最后一个 word.start <= timeMs 的索引
+    //   （words 须按 start 升序，由解析器保证）
+    // - 若 timeMs 早于首个 word.start，wordIndex 为 0（行已开始，高亮首字）
+    //
+    // 典型用法（卡拉OK 滚动）：
+    //   match (lyrics.locateWord(timeMs)) {
+    //     case Some(pos) =>
+    //       let line = lyrics.lines[pos.lineIndex]
+    //       if (line.isEnhanced()) {
+    //         let word = line.words[pos.wordIndex]
+    //         // 高亮 word.text
+    //       }
+    //     case None => () // 尚未到首行
+    //   }
+    public func locateWord(timeMs: Int64): ?WordPosition {
+        match (this.indexAt(timeMs)) {
+            case Some(lineIdx) =>
+                let line = this.lines[lineIdx]
+                if (!line.isEnhanced()) {
+                    return Some(WordPosition(lineIdx, Int64(0)))
+                }
+                // 在 words 中线性查找最后一个 word.start <= timeMs
+                // words 数量通常很少（一行十几个字），线性扫描足够快
+                var wordIdx = Int64(0)
+                for (i in 0..line.words.size) {
+                    if (line.words[i].start <= timeMs) {
+                        wordIdx = i
+                    } else {
+                        break
+                    }
+                }
+                return Some(WordPosition(lineIdx, wordIdx))
+            case None => return None
+        }
+    }
+
+    // 便捷方法：返回当前正在高亮的字（增强 LRC）。
+    // 非增强行或无匹配时返回 None。
+    public func currentWord(timeMs: Int64): ?LyricWord {
+        match (this.locateWord(timeMs)) {
+            case Some(pos) =>
+                let line = this.lines[pos.lineIndex]
+                if (line.isEnhanced() && pos.wordIndex < line.words.size) {
+                    return Some(line.words[pos.wordIndex])
+                }
+                return None
+            case None => return None
+        }
+    }
+
     // 对当前所有行平移 deltaMs 毫秒，返回新列表。
     // 不修改原 lines；负值截断为 0。words 做拷贝以避免引用共享。
     // 用途：用户在解析结果基础上做二次时间校准。
@@ -138,5 +193,17 @@ public class Lyrics {
             result.add(LyricLine(clamped, line.text, ArrayList<LyricWord>(line.words)))
         }
         return result
+    }
+}
+// 逐字定位结果。
+// lineIndex：当前行在 lyrics.lines 中的索引。
+// wordIndex：当前字在该行 words 中的索引（非增强行为 0）。
+public struct WordPosition {
+    public let lineIndex: Int64
+    public let wordIndex: Int64
+
+    public init(lineIndex: Int64, wordIndex: Int64) {
+        this.lineIndex = lineIndex
+        this.wordIndex = wordIndex
     }
 }

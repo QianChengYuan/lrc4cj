@@ -16,6 +16,7 @@ public enum LyricFormat {
     | Lrc
     | Srt
     | WebVtt
+    | Ass
     | Unknown
 }
 
@@ -53,6 +54,10 @@ public func detectFormat(content: Array<UInt8>): LyricFormat {
     // LRC 特征：含 [mm:ss.xx] 时间标签
     if (let Some(_) <- LRC_HINT.find(text)) {
         return LyricFormat.Lrc
+    }
+    // ASS/SSA 特征：含 [Script Info] 区段头
+    if (text.contains("[Script Info]")) {
+        return LyricFormat.Ass
     }
     return LyricFormat.Unknown
 }
