@@ -16,6 +16,7 @@ _probe/
 *.so
 *.dylib
 *.exe
+*.macrocall
 
 # 备份文件
 *.bak

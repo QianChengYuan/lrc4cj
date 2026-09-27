@@ -14,6 +14,27 @@
 
 暂无。
 
+## [0.5.0] - 2026-09-27
+
+### Added
+
+- CLI 批量转换：`--batch <目录> --output-dir <目录> --format <lrc|srt|vtt|json|csv|txt>` 递归扫描批量转换
+- CLI `--format` 参数：支持 lrc/srt/vtt/json/csv/txt 六种输出格式
+- CLI `--output-dir` 参数：单文件或批量模式均支持输出到指定目录
+- 英文文档 `README.en.md`
+- 贡献指南 `CONTRIBUTING.md`
+- 覆盖率报告（cjcov）：行覆盖 ~77%，分支覆盖 ~94%，函数覆盖 ~87%
+
+### Changed
+
+- `output-type` 评估结论：维持 `dynamic`（库体积小，DLL 成本可忽略；多工程共享避免重复内联）
+- ROADMAP.md P1 任务清单完善：v0.5.0/v0.6.0/v0.7.0 版本规划
+- ROADMAP.md P2 任务清单完善：v0.8.0/v0.9.0 远期规划
+
+### 无 Breaking Change
+
+v0.5.0 全部为 CLI 增强和文档新增，不改动库 API，与 v0.4.0 源码完全兼容。
+
 ---
 
 ## [0.4.0] - 2026-09-26
@@ -276,6 +297,7 @@ try {
 | 0.2.0 | 88 | GBK 解码、文件名兜底、`--stdin`、统一错误类型 |
 | 0.3.0 | 138 | WebVTT、编辑 API、导出、Builder、流式解析、stripTrackNumber |
 | 0.4.0 | 188 | 逐字定位、播放器同步器、双语配对、ASS 解析、模糊测试 |
+| 0.5.0 | 188 | CLI 批量转换、英文文档、贡献指南、覆盖率报告、output-type 评估 |
 
 ---
 

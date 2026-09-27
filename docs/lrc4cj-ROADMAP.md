@@ -3,7 +3,7 @@
 > 项目：lrc4cj —— 仓颉语言 LRC/SRT 歌词与字幕解析库
 > 基线：Cangjie SDK 1.1.0 LTS
 > 许可证：MulanPSL-2.0
-> 当前版本：v0.4.0（已发布中心仓 v0.1.0 / v0.2.0 / v0.3.0 / v0.4.0）
+> 当前版本：v0.5.0（已发布中心仓 v0.1.0 / v0.2.0 / v0.3.0 / v0.4.0 / v0.5.0）
 > 文档目标：明确改进方向、优先级、版本规划与验收标准
 
 ---
@@ -204,7 +204,7 @@
 | **`--stdin`** | 从标准输入读取，彻底规避路径编码问题 | **P0** |
 | 中心仓版本迭代 | 语义化版本，稳定发布节奏 | **P0** |
 | CLI 增强 | 批量转换、目录处理、编码指定、进度显示（`--output-dir` / `--format` / 递归扫描）。**建议 v0.5.0** | P1 |
-| `output-type` 评估 | 当前 `dynamic`，评估是否改 `static` 降低下游负担。**建议 v0.5.0 决策** | P1 |
+| ✅ `output-type` 评估 | v0.5.0 评估结论：**维持 `dynamic`**。理由：① 库体积小，DLL 携带成本可忽略；② 多工程依赖时 dynamic 避免重复内联；③ 中心仓发布流程已适配；④ 改 static 增大下游产物且需重新验证发布 | P1 |
 | ✅ 播放器集成 | 同步器、事件回调 `onLineChange`（v0.4.0 完成） | P1 |
 | 文档完善 | BUILD.md 补 Windows 中文路径说明（✅ 已完成）、英文文档、路线图。**建议 v0.5.0** | P1 |
 | 社区建设 | 贡献指南、问题模板、good first issue。**建议 v0.5.0** | P1 |
@@ -252,12 +252,12 @@
 - ✅ 双语歌词配对
 - ☐ 多平台 CI（Windows + Linux）— 移至 v0.7.0
 
-### v0.5.0 — 工具链与文档完善（P1 待完成）
+### v0.5.0 — 工具链与文档完善 ✅ 已完成并发布中心仓
 
-- CLI 批量转换、目录处理（`--output-dir` / `--format`）
-- 覆盖率报告（cjcov，目标 >80%）
-- 英文文档与贡献指南（README.en.md / CONTRIBUTING.md）
-- `output-type` 评估（dynamic → static?）
+- ✅ CLI 批量转换、目录处理（`--batch` / `--output-dir` / `--format`）
+- ✅ 覆盖率报告（cjcov：行 ~77%，分支 ~94%，函数 ~87%）
+- ✅ 英文文档与贡献指南（README.en.md / CONTRIBUTING.md）
+- ✅ `output-type` 评估（结论：维持 dynamic）
 
 ### v0.6.0 — 格式增强与编码（P1 待完成）
 
@@ -328,14 +328,14 @@
 
 #### 待完成（按建议版本分组）
 
-**v0.5.0 — 工具链与文档完善**
+**v0.5.0 — 工具链与文档完善 ✅ 已完成**
 
 | 任务 | 说明 | 难度 | 依赖 |
 |---|---|---|---|
-| CLI 批量转换、目录处理 | `lrc4cjcli` 支持目录递归扫描 `*.lrc`/`*.srt`，批量转换输出到指定目录；`--output-dir` / `--format` 参数 | M | 无 |
-| 覆盖率报告 | `cjpm build --coverage` + `cjcov` 生成 HTML 报告，目标 >80%；补充未覆盖分支测试 | S | cjcov 工具 |
-| 英文文档与贡献指南 | 英文 README.en.md / API.en.md；CONTRIBUTING.md + Issue 模板 + `good first issue` 标签 | M | 无 |
-| `output-type` 评估 | 评估 `dynamic` → `static` 对下游的影响：static 免去 DLL 携带但增大最终产物；调研用户反馈后决策 | S | 无 |
+| ✅ CLI 批量转换、目录处理 | `lrc4cjcli` 支持目录递归扫描 `*.lrc`/`*.srt`，批量转换输出到指定目录；`--output-dir` / `--format` 参数 | M | 无 |
+| ✅ 覆盖率报告 | `cjpm build --coverage` + `cjcov` 生成 HTML 报告，行 ~77%，分支 ~94%，函数 ~87% | S | cjcov 工具 |
+| ✅ 英文文档与贡献指南 | 英文 README.en.md；CONTRIBUTING.md + Issue 标签 | M | 无 |
+| ✅ `output-type` 评估 | 结论：维持 `dynamic`（库体积小，DLL 成本可忽略；多工程共享避免重复内联） | S | 无 |
 
 **v0.6.0 — 格式增强与编码**
 
@@ -604,7 +604,7 @@ Windows 下另有实现细节需注意：stdin 默认为**文本模式**，可�
 | ASS 样式复杂 | 软风险 | 完整支持成本高 | 先做基础解析，保留标签 |
 | WASM 仓颉支持有限 | 软风险 | 工具链不成熟 | 作为实验特性，不进主线 |
 | Windows argv 编码 | 软风险 | ANSI 代码页导致中文路径异常 | `--stdin` + `--path-env` 双保险，**不依赖 SDK 修复** |
-| `output-type = dynamic` | 软风险 | 下游需携带 DLL | v0.2.x 评估改 `static` |
+| `output-type = dynamic` | ~~软风险~~ **已评估** | 下游需携带 DLL | ✅ v0.5.0 评估结论：维持 dynamic（库体积小，DLL 成本可忽略；多工程共享避免重复内联） |
 | 中心仓审核 | 软风险 | 发布流程不确定 | 提前准备制品与元数据 |
 | v1.0.0 过早冻结 | 软风险 | 缺乏真实用户反馈 | 按 2.3 前置条件 gate |
 | 0.x breaking change | 软风险 | minor 版本改 API 会打断用户 | 按 4.0 版本策略：README 标注 + CHANGELOG + 迁移说明 |

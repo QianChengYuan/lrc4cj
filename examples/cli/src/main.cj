@@ -1,12 +1,18 @@
 // CLI 演示程序：链接 lrc4cj 动态库，读取歌词/字幕文件，
-// 打印时间轴、播放模拟或互转格式。
-// 用法: lrc4cjcli <文件路径> [--srt|--lrc] [--plain] [--play] [--speed N] [--stdin] [--help]
+// 打印时间轴、播放模拟、互转格式或批量转换目录。
+// 用法:
+//   lrc4cjcli <文件路径> [选项]           单文件处理
+//   lrc4cjcli --batch <目录> [选项]       批量转换目录
+//   lrc4cjcli --stdin [选项]              从标准输入读取
+//   lrc4cjcli --path-env <变量名> [选项]  从环境变量读取路径
 package lrc4cjcli
 
 import std.fs.*
 import std.env.*
 import std.time.*
 import std.convert.*
+import std.collection.*
+import std.unicode.*
 import lrc4cj.core.*
 import lrc4cj.model.*
 import lrc4cj.encoding.decodeText
@@ -18,12 +24,14 @@ main(args: Array<String>) {
     var outputLrc = false
     var plain = false
     var play = false
-    var speed = Int64(1) // 默认 1x 实时播放
+    var speed = Int64(1)
+    // v0.5.0 新增：批量转换参数
+    var batchDir = ""
+    var outputDir = ""
+    var outputFormat = "" // lrc/srt/vtt/json/csv/txt
     var i = 0
     while (i < args.size) {
         if (args[i] == "--path-env") {
-            // --path-env <环境变量名>：从环境变量读取文件路径
-            // 用于 Windows 命令行参数编码问题（中文路径无法直接传参）
             if (i + 1 < args.size) {
                 let envName = args[i + 1]
                 match (getVariable(envName)) {
@@ -43,7 +51,6 @@ main(args: Array<String>) {
                 exit(1)
             }
         } else if (args[i] == "--speed") {
-            // --speed 需要一个整数参数
             if (i + 1 < args.size) {
                 match (Int64.tryParse(args[i + 1])) {
                     case Some(v) =>
@@ -62,10 +69,37 @@ main(args: Array<String>) {
                 eprintln("--speed 需要一个整数参数")
                 exit(1)
             }
+        } else if (args[i] == "--batch") {
+            // --batch <目录>：批量处理目录中的所有歌词/字幕文件
+            if (i + 1 < args.size) {
+                batchDir = args[i + 1]
+                i += 2
+            } else {
+                eprintln("--batch 需要一个目录路径参数")
+                exit(1)
+            }
+        } else if (args[i] == "--output-dir") {
+            // --output-dir <目录>：输出到指定目录
+            if (i + 1 < args.size) {
+                outputDir = args[i + 1]
+                i += 2
+            } else {
+                eprintln("--output-dir 需要一个目录路径参数")
+                exit(1)
+            }
+        } else if (args[i] == "--format") {
+            // --format <lrc|srt|vtt|json|csv|txt>：指定输出格式
+            if (i + 1 < args.size) {
+                outputFormat = args[i + 1]
+                i += 2
+            } else {
+                eprintln("--format 需要一个格式参数")
+                exit(1)
+            }
         } else if (args[i] == "--stdin") {
             fromStdin = true
             i += 1
-        } else if (path.isEmpty()) {
+        } else if (path.isEmpty() && batchDir.isEmpty()) {
             // 第一个非选项参数作为文件路径
             path = args[i]
             i += 1
@@ -76,29 +110,48 @@ main(args: Array<String>) {
                 case "--plain" | "-p" => plain = true
                 case "--play" => play = true
                 case "--help" | "-h" =>
-                    printUsage();
+                    printUsage()
                     exit(0)
                 case _ =>
-                    eprintln("未知参数: ${args[i]}");
+                    eprintln("未知参数: ${args[i]}")
                     exit(1)
             }
             i += 1
         }
     }
+    // 批量转换模式
+    if (!batchDir.isEmpty()) {
+        if (outputDir.isEmpty()) {
+            eprintln("--batch 模式需要同时指定 --output-dir <目录>")
+            exit(1)
+        }
+        if (outputFormat.isEmpty()) {
+            // 未指定格式时，从 --srt/--lrc 推断
+            if (outputSrt) {
+                outputFormat = "srt"
+            } else if (outputLrc) {
+                outputFormat = "lrc"
+            } else {
+                eprintln("--batch 模式需要指定 --format <lrc|srt|vtt|json|csv|txt> 或 --srt/--lrc")
+                exit(1)
+            }
+        }
+        batchConvert(batchDir, outputDir, outputFormat)
+        return
+    }
+    // 单文件模式
     if (!fromStdin && path.isEmpty()) {
         printUsage()
         exit(1)
     }
     try {
         let lyrics = if (fromStdin) {
-            // 从标准输入读取全部文本
             let text = match (getStdIn().readToEnd()) {
                 case Some(t) => t
                 case None =>
                     eprintln("标准输入读取失败")
                     exit(1)
             }
-            // 通过文本内容判断格式
             if (text.contains("-->")) {
                 SrtParser().parseText(text)
             } else if (plain) {
@@ -111,6 +164,7 @@ main(args: Array<String>) {
             let format = detectFormat(bytes)
             match (format) {
                 case LyricFormat.Srt => SrtParser().parse(path)
+                case LyricFormat.Ass => AssParser().parse(path)
                 case _ =>
                     if (plain) {
                         LrcParser().parsePlain(decodeText(bytes, fallbackGbk: true))
@@ -119,12 +173,27 @@ main(args: Array<String>) {
                     }
             }
         }
-        if (play) {
+        // 输出
+        if (!outputDir.isEmpty()) {
+            // 单文件输出到目录
+            if (outputFormat.isEmpty()) {
+                if (outputSrt) { outputFormat = "srt" }
+                else if (outputLrc) { outputFormat = "lrc" }
+                else { outputFormat = "lrc" }
+            }
+            let srcPath = if (fromStdin) { Path("stdin") } else { Path(path) }
+            let outPath = Path(outputDir).join(srcPath.fileNameWithoutExtension + "." + outputFormat)
+            let content = convertToFormat(lyrics, outputFormat)
+            File.writeTo(outPath, content.toArray())
+            println("已输出: ${outPath}")
+        } else if (play) {
             playTimeline(lyrics, speed)
         } else if (outputSrt) {
             println(serializeSrt(lyrics))
         } else if (outputLrc) {
             println(serializeLrc(lyrics))
+        } else if (!outputFormat.isEmpty()) {
+            println(convertToFormat(lyrics, outputFormat))
         } else {
             printTimeline(lyrics)
         }
@@ -137,9 +206,68 @@ main(args: Array<String>) {
     }
 }
 
+// 批量转换：递归扫描源目录中的歌词/字幕文件，转换为目标格式输出到目标目录。
+func batchConvert(srcDir: String, dstDir: String, format: String): Unit {
+    let srcPath = Path(srcDir)
+    let dstPath = Path(dstDir)
+    if (!exists(srcPath)) {
+        eprintln("源目录不存在: ${srcDir}")
+        exit(1)
+    }
+    // 创建目标目录
+    Directory.create(dstPath, recursive: true)
+    // 用容器记录结果（Lambda 不能捕获 var 变量延迟调用）
+    let successFiles = ArrayList<String>()
+    let failFiles = ArrayList<String>()
+    // 递归遍历源目录
+    Directory.walk(srcPath, { fi: FileInfo =>
+        let ext = fi.path.extensionName.toLower()
+        if (ext == "lrc" || ext == "srt" || ext == "vtt" || ext == "ass" || ext == "ssa") {
+            // 解析文件
+            try {
+                let bytes = File.readFrom(fi.path)
+                let fmt = detectFormat(bytes)
+                let lyrics = match (fmt) {
+                    case LyricFormat.Srt => SrtParser().parse(fi.path.toString())
+                    case LyricFormat.WebVtt => WebVttParser().parse(fi.path.toString())
+                    case LyricFormat.Ass => AssParser().parse(fi.path.toString())
+                    case _ => LrcParser().parse(fi.path.toString())
+                }
+                // 构造输出路径：保持文件名，更换扩展名
+                let outName = fi.path.fileNameWithoutExtension + "." + format
+                let outPath = dstPath.join(outName)
+                let content = convertToFormat(lyrics, format)
+                File.writeTo(outPath, content.toArray())
+                println("✓ ${fi.path.fileName} → ${outName}")
+                successFiles.add(fi.path.fileName)
+            } catch (e: Exception) {
+                eprintln("✗ ${fi.path.fileName}: ${e.message}")
+                failFiles.add(fi.path.fileName)
+            }
+        }
+        true // 继续遍历
+    })
+    println("---")
+    println("成功: ${successFiles.size}, 失败: ${failFiles.size}")
+}
+
+// 将 Lyrics 转换为指定格式的字符串。
+func convertToFormat(lyrics: Lyrics, format: String): String {
+    match (format) {
+        case "lrc" => serializeLrc(lyrics)
+        case "srt" => serializeSrt(lyrics)
+        case "vtt" => serializeWebVtt(lyrics)
+        case "json" => exportJson(lyrics)
+        case "csv" => exportCsv(lyrics)
+        case "txt" => exportPlainText(lyrics)
+        case _ =>
+            eprintln("不支持的格式: ${format}（支持 lrc/srt/vtt/json/csv/txt）")
+            exit(1)
+    }
+}
+
 // 打印时间轴：元信息 + 每行 mm:ss.cc  text
 func printTimeline(lyrics: Lyrics): Unit {
-    // 使用 bestTitle/bestArtist 展示文件名兜底元数据
     let title = lyrics.bestTitle()
     let artist = lyrics.bestArtist()
     if (!title.isEmpty()) {
@@ -161,12 +289,6 @@ func printTimeline(lyrics: Lyrics): Unit {
 }
 
 // 播放模拟：按时间推进，用 indexAt 二分定位当前行，原地刷新播放器界面。
-// 展示歌词库核心能力——给定播放位置，O(log n) 定位当前应唱行。
-//
-// speed: 加速比。1 = 实时播放（播放进度与真实时间同步），
-//        N = Nx 加速（每真实 1 秒推进播放进度 N 秒）。
-// 计时基准为真实单调时钟：timeMs = realMs * speed，每帧从真实时钟重新计算，
-// 避免 stepMs/speed 整数截断误差逐帧累积（speed=3/6/7/9 等非整除倍速）。
 func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
     let n = lyrics.lines.size
     if (n == 0) {
@@ -174,14 +296,13 @@ func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
         return
     }
     let lastStart = lyrics.lines[n - 1].start
-    let endMs = lastStart + 3000 // 末行 +3s 结束
-    let frameIntervalMs = Int64(50) // 每帧间隔 50ms（约 20fps）
-    var currentIdx = Int64(-2) // -2 = 未初始化，-1 = 未到首行
-    let start = MonoTime.now() // 播放起始真实时间
+    let endMs = lastStart + 3000
+    let frameIntervalMs = Int64(50)
+    var currentIdx = Int64(-2)
+    let start = MonoTime.now()
     while (true) {
-        // 从真实时钟计算播放进度，误差不累积
         let realMs = (MonoTime.now() - start).toMilliseconds()
-        let timeMs = realMs * speed // 进度 = 真实时间 × 倍速
+        let timeMs = realMs * speed
         if (timeMs > endMs) {
             break
         }
@@ -192,32 +313,26 @@ func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
         }
         if (newIdx != currentIdx) {
             currentIdx = newIdx
-            // ANSI 清屏 + 光标回左上角
             print("\u{1B}[2J\u{1B}[H")
             println("播放进度: ${formatLrcTime(timeMs)} / ${formatLrcTime(endMs)}  (${speed}x)")
             println("")
             if (newIdx < 0) {
-                // 未到首行
                 println("  ▶ （等待第一行...）")
                 let first = lyrics.lines[0]
                 println("    ${formatLrcTime(first.start)}  ${first.text}")
             } else {
-                // 前一行（预览）
                 if (newIdx > 0) {
                     let prev = lyrics.lines[newIdx - 1]
                     println("    ${formatLrcTime(prev.start)}  ${prev.text}")
                 }
-                // 当前行（高亮）
                 let curr = lyrics.lines[newIdx]
                 println("  ▶ ${formatLrcTime(curr.start)}  ${curr.text}")
-                // 后一行（预览）
                 if (newIdx + 1 < n) {
                     let next = lyrics.lines[newIdx + 1]
                     println("    ${formatLrcTime(next.start)}  ${next.text}")
                 }
             }
         }
-        // 固定帧率：每帧间隔 frameIntervalMs，扣除循环体耗时后 sleep 剩余
         let frameCost = MonoTime.now() - frameStart
         let costMs = frameCost.toMilliseconds()
         let sleepMs = frameIntervalMs - costMs
@@ -225,15 +340,18 @@ func playTimeline(lyrics: Lyrics, speed: Int64): Unit {
             sleep(sleepMs * Duration.millisecond)
         }
     }
-    // 播放结束
     print("\u{1B}[2J\u{1B}[H")
     println("播放结束，总时长: ${formatLrcTime(endMs)}")
 }
 
 func printUsage(): Unit {
-    println("用法: lrc4cjcli <文件路径> [选项]")
-    println("      lrc4cjcli --path-env <环境变量名> [选项]")
-    println("      lrc4cjcli --stdin [选项]")
+    println("用法:")
+    println("  lrc4cjcli <文件路径> [选项]           单文件处理")
+    println("  lrc4cjcli --batch <目录> [选项]       批量转换目录")
+    println("  lrc4cjcli --stdin [选项]              从标准输入读取")
+    println("  lrc4cjcli --path-env <变量名> [选项]  从环境变量读取路径")
+    println("")
+    println("选项:")
     println("  默认:         打印时间轴（一次性列出所有行）")
     println("  --play:       播放模拟（按时间推进，逐行高亮显示当前歌词）")
     println("  --speed N:    播放加速比，默认 1（实时播放），N=10 为 10x 加速")
@@ -242,4 +360,15 @@ func printUsage(): Unit {
     println("  --plain/-p:   按纯文本解析（无时间轴）")
     println("  --stdin:      从标准输入读取（支持管道，规避路径编码问题）")
     println("  --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）")
+    println("")
+    println("批量转换选项 (v0.5.0 新增):")
+    println("  --batch <目录>:       批量处理目录中的所有歌词/字幕文件（递归扫描）")
+    println("  --output-dir <目录>:  输出到指定目录")
+    println("  --format <格式>:      指定输出格式 (lrc/srt/vtt/json/csv/txt)")
+    println("")
+    println("示例:")
+    println("  lrc4cjcli song.lrc --srt              # LRC 转 SRT，输出到 stdout")
+    println("  lrc4cjcli song.lrc --format json      # 输出 JSON 格式")
+    println("  lrc4cjcli --batch ./lyrics --output-dir ./out --format srt  # 批量转 SRT")
+    println("  lrc4cjcli --batch ./lyrics --output-dir ./out --format json # 批量转 JSON")
 }

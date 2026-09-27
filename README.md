@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.4.0**（已发布至仓颉中心仓，`lrc4cj = "0.4.0"`）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.5.0**（已发布至仓颉中心仓，`lrc4cj = "0.5.0"`）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -29,6 +29,7 @@
 - **播放器同步器**：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange`）
 - **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
 - **ASS/SSA 基础解析**：`AssParser` 解析 ASS/SSA 字幕，保留样式标签
+- **CLI 批量转换**（v0.5.0）：`--batch <目录> --output-dir <目录> --format <lrc|srt|vtt|json|csv|txt>` 递归扫描批量转换
 
 ## 快速开始
 
@@ -39,7 +40,7 @@
 
 # 方式一：中心仓依赖（推荐）
 [dependencies]
-  lrc4cj = "0.4.0"
+  lrc4cj = "0.5.0"
 
 # 方式二：本地路径依赖（开发期）
 [dependencies]
@@ -224,6 +225,17 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ## 变更记录
+
+### v0.5.0
+
+- **新增** CLI 批量转换：`--batch <目录> --output-dir <目录> --format <lrc|srt|vtt|json|csv|txt>` 递归扫描批量转换
+- **新增** CLI `--format` 参数：支持 lrc/srt/vtt/json/csv/txt 六种输出格式
+- **新增** CLI `--output-dir` 参数：单文件或批量模式均支持输出到指定目录
+- **新增** 英文文档：`README.en.md`
+- **新增** 贡献指南：`CONTRIBUTING.md`
+- **新增** 覆盖率报告：行覆盖 ~77%，分支覆盖 ~94%，函数覆盖 ~87%
+- **决策** `output-type` 评估结论：维持 `dynamic`（库体积小，DLL 成本可忽略）
+- 测试数量：188（不变，本版无新库 API）
 
 ### v0.4.0
 
