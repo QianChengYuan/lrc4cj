@@ -261,6 +261,14 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 
 - 初始版本：LRC / SRT 解析与序列化、增强 LRC、offset、播放定位、BOM 嗅探、UTF-8 校验
 
+## 依赖
+
+| 依赖 | 包名 | 版本 | 许可证 | 用途 |
+|---|---|---|---|---|
+| charset4cj | `cangjie_tpc::charset4cj` | 1.0.5 | MulanPSL-2.0 | GBK / GB18030 编码解码（UTF-8 校验失败时自动回落） |
+
+> `std.*` 标准库随仓颉 SDK 发布，不计入第三方依赖。charset4cj 许可证与本库相同（MulanPSL-2.0），无兼容性问题。
+
 ## 许可证
 
 MulanPSL-2.0（见 [LICENSE](LICENSE) 全文，协议规范见 https://license.coscl.org.cn/MulanPSL2/）。
