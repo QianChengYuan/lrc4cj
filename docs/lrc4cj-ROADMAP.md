@@ -152,8 +152,8 @@
 | 集成 charset4cj | 支持 GBK / GB18030（GB18030 为 GBK 超集，实现其一即可覆盖）。**已确认 MulanPSL-2.0，许可证无阻塞** | **P0** |
 | 错误信息增强 | 报错含行号、字节偏移、疑似编码、转码示例 | **P0** |
 | 编码测试集 | 覆盖 UTF-8 / GBK / BOM / 混合编码边界样本 | **P0** |
-| 自动编码检测 | 候选依赖 `chardet4cj`；v0.2.0 先用 BOM + UTF-8 校验 + GBK 回落，误判多再引入 | P1 |
-| 输出编码指定 | 序列化时可指定输出编码 | P1 |
+| 自动编码检测 | 候选依赖 `chardet4cj`；v0.2.0 先用 BOM + UTF-8 校验 + GBK 回落，误判多再引入。**建议 v0.6.0** | P1 |
+| 输出编码指定 | 序列化时新增 `outputEncoding!` 参数，支持 GBK/GB18030 输出。**建议 v0.6.0** | P1 |
 | UTF-16LE/BE | 解析与序列化 | P2（真实 LRC 极罕见） |
 | Big5 / Shift_JIS | 扩展支持 | P2 |
 
@@ -164,7 +164,7 @@
 | **文件名兜底元数据** | 从 `海底（Live） - 凤凰传奇.lrc` 提取 title / artist | **P0** |
 | ✅ 增强 LRC | 双语 / 翻译行、罗马音、更多元数据标签（双语配对 v0.4.0 完成） | P1 |
 | ✅ WebVTT | 解析与序列化 | P1 |
-| SRT 增强 | 保留粗体、斜体、颜色、位置 | P1 |
+| SRT 增强 | 保留粗体、斜体、颜色、位置（`<b>`/`<i>`/`<u>`/`<font>` 原样保留，不渲染，与 ASS 策略一致）。**建议 v0.6.0** | P1 |
 | ✅ 歌词编辑 API | 增删改行、合并、拆分、偏移、缩放、排序、去重 | P1 |
 | ✅ 导出格式 | JSON、CSV、纯文本 | P1 |
 | ✅ 流式解析 | 大文件逐行回调 | P1 |
@@ -180,7 +180,7 @@
 |---|---|---|
 | 统一错误类型 | 含位置信息（行、列、字节偏移） | **P0** |
 | ✅ Builder 模式 | LyricsBuilder / 流式 API | P1 |
-| 不可变 / 可变 Lyrics | 提供安全编辑接口 | P1 |
+| 不可变 / 可变 Lyrics | 提供安全编辑接口（`LyricsEditor` 已部分覆盖，此处指 frozen/immutable 变体）。**建议 v0.5.0 评估** | P1 |
 | 插件化架构 | 解析器、序列化器、编码器抽象为接口 | P2（格式有限时 match 分发足够） |
 | FFI / C API | 导出 C 接口 | P2 |
 | 异步 IO | 异步读取文件或网络流 | P2 |
@@ -193,9 +193,9 @@
 | ✅ 逐字定位 | 在 `indexAt` 基础上增加逐字时间轴定位 | P1 |
 | ✅ 模糊测试 | 随机输入与边界输入 | P1 |
 | ✅ 属性测试 | 解析 / 序列化往返一致性 | P1 |
-| 覆盖率报告 | 目标 >80% | P1 |
-| 大文件优化 | 流式解析、内存池 | P1 |
-| 多平台 CI | **先 Windows + Linux**，macOS 待仓颉支持成熟 | P1 |
+| 覆盖率报告 | `cjpm build --coverage` + `cjcov` 生成 HTML 报告，目标 >80%。**建议 v0.5.0** | P1 |
+| 大文件优化 | 流式解析已有（v0.3.0），此处指内存池复用、ByteBuffer 替代 String 拼接。**建议 v0.7.0** | P1 |
+| 多平台 CI | **先 Windows + Linux**，macOS 待仓颉支持成熟。**建议 v0.7.0** | P1 |
 
 ### 3.5 工具链与生态
 
@@ -203,11 +203,11 @@
 |---|---|---|
 | **`--stdin`** | 从标准输入读取，彻底规避路径编码问题 | **P0** |
 | 中心仓版本迭代 | 语义化版本，稳定发布节奏 | **P0** |
-| CLI 增强 | 批量转换、目录处理、编码指定、进度显示 | P1 |
-| `output-type` 评估 | 当前 `dynamic`，评估是否改 `static` 降低下游负担 | P1 |
-| ✅ 播放器集成 | 同步器、事件回调 `onLineChange` | P1 |
-| 文档完善 | BUILD.md 补 Windows 中文路径说明、英文文档、路线图 | P1 |
-| 社区建设 | 贡献指南、问题模板、good first issue | P1 |
+| CLI 增强 | 批量转换、目录处理、编码指定、进度显示（`--output-dir` / `--format` / 递归扫描）。**建议 v0.5.0** | P1 |
+| `output-type` 评估 | 当前 `dynamic`，评估是否改 `static` 降低下游负担。**建议 v0.5.0 决策** | P1 |
+| ✅ 播放器集成 | 同步器、事件回调 `onLineChange`（v0.4.0 完成） | P1 |
+| 文档完善 | BUILD.md 补 Windows 中文路径说明（✅ 已完成）、英文文档、路线图。**建议 v0.5.0** | P1 |
+| 社区建设 | 贡献指南、问题模板、good first issue。**建议 v0.5.0** | P1 |
 | WASM 版本 | Web 端歌词解析 | P2 |
 
 ---
@@ -250,7 +250,25 @@
 - ✅ 模糊测试与属性测试
 - ✅ 播放器集成组件（LyricsSynchronizer）
 - ✅ 双语歌词配对
-- ☐ 多平台 CI（Windows + Linux）— 待后续版本
+- ☐ 多平台 CI（Windows + Linux）— 移至 v0.7.0
+
+### v0.5.0 — 工具链与文档完善（P1 待完成）
+
+- CLI 批量转换、目录处理（`--output-dir` / `--format`）
+- 覆盖率报告（cjcov，目标 >80%）
+- 英文文档与贡献指南（README.en.md / CONTRIBUTING.md）
+- `output-type` 评估（dynamic → static?）
+
+### v0.6.0 — 格式增强与编码（P1 待完成）
+
+- SRT 样式保留（`<b>`/`<i>`/`<u>`/`<font>` 原样保留，不渲染）
+- 输出编码指定（`outputEncoding!: String` 参数）
+- 自动编码检测（chardet4cj 或统计法，视误判率决定是否引入）
+
+### v0.7.0 — 性能与生态（P1 待完成）
+
+- 大文件优化（内存池复用、ByteBuffer 替代 String 拼接）
+- 多平台 CI（Windows + Linux 双矩阵）
 
 ### v1.0.0 — 稳定版
 
@@ -280,25 +298,48 @@
 
 ### P1
 
-- [ ] 自动编码检测
-- [ ] 输出编码指定
+共 **19 项**（已完成 10 项，待完成 9 项）。
+
+#### 已完成 ✅
+
 - [x] WebVTT 解析与序列化（v0.3.0）
-- [x] 增强 LRC 双语 / 翻译行（v0.4.0）
-- [ ] SRT 样式保留（粗体、斜体、颜色、位置）
-- [x] 流式解析（v0.3.0）
-- [x] 歌词编辑 API（v0.3.0）
-- [x] JSON / CSV 导出（v0.3.0）
-- [x] Builder 模式（v0.3.0）
-- [x] 统一错误类型（v0.2.0）
-- [ ] 大文件优化
-- [x] 逐字定位（v0.4.0）
-- [x] 模糊测试与属性测试（v0.4.0）
-- [ ] 覆盖率报告
-- [ ] 多平台 CI（Windows + Linux）
-- [ ] CLI 批量转换、目录处理
-- [ ] `output-type` 评估（dynamic → static）
-- [x] 播放器集成组件（v0.4.0）
-- [ ] 英文文档与贡献指南
+- [x] 增强 LRC 双语 / 翻译行（v0.4.0，`pairBilingual` / `extractTranslations`）
+- [x] 流式解析（v0.3.0，`parseLrcStream` / `parseSrtStream` / `parseWebVttStream`）
+- [x] 歌词编辑 API（v0.3.0，`LyricsEditor`）
+- [x] JSON / CSV 导出（v0.3.0，`exportJson` / `exportCsv` / `exportPlainText`）
+- [x] Builder 模式（v0.3.0，`LyricsBuilder`）
+- [x] 统一错误类型（v0.2.0，`ParseError` + `ErrorPosition`）
+- [x] 逐字定位（v0.4.0，`locateWord` / `currentWord` / `WordPosition`）
+- [x] 模糊测试与属性测试（v0.4.0，`fuzz_test.cj` 10 例）
+- [x] 播放器集成组件（v0.4.0，`LyricsSynchronizer`）
+
+#### 待完成（按建议版本分组）
+
+**v0.5.0 — 工具链与文档完善**
+
+| 任务 | 说明 | 难度 | 依赖 |
+|---|---|---|---|
+| CLI 批量转换、目录处理 | `lrc4cjcli` 支持目录递归扫描 `*.lrc`/`*.srt`，批量转换输出到指定目录；`--output-dir` / `--format` 参数 | M | 无 |
+| 覆盖率报告 | `cjpm build --coverage` + `cjcov` 生成 HTML 报告，目标 >80%；补充未覆盖分支测试 | S | cjcov 工具 |
+| 英文文档与贡献指南 | 英文 README.en.md / API.en.md；CONTRIBUTING.md + Issue 模板 + `good first issue` 标签 | M | 无 |
+| `output-type` 评估 | 评估 `dynamic` → `static` 对下游的影响：static 免去 DLL 携带但增大最终产物；调研用户反馈后决策 | S | 无 |
+
+**v0.6.0 — 格式增强与编码**
+
+| 任务 | 说明 | 难度 | 依赖 |
+|---|---|---|---|
+| SRT 样式保留 | SRT 的 `<b>`/`<i>`/`<u>`/`<font>` 标签原样保留到 `text`（与 ASS 样式标签策略一致），不渲染 | S | 无 |
+| 输出编码指定 | 序列化函数新增 `outputEncoding!: String = "utf-8"` 参数，支持 `gbk`/`gb18030` 输出；依赖 charset4cj 的 Encoder | S | charset4cj（已有） |
+| 自动编码检测 | 引入 `chardet4cj` 或自实现 BOM + 统计法检测；当前 BOM + UTF-8 校验 + GBK 回落已覆盖多数场景，误判多再引入 | M | chardet4cj（待评估） |
+
+**v0.7.0 — 性能与生态**
+
+| 任务 | 说明 | 难度 | 依赖 |
+|---|---|---|---|
+| 大文件优化 | 流式解析已有（v0.3.0），此处指内存池复用 `LyricLine` 缓冲、`ByteBuffer` 替代 `String` 中间拼接 | L | 流式解析（已完成） |
+| 多平台 CI | GitCode CI 配置 Windows + Linux 双矩阵自动构建+测试；macOS 待仓颉支持成熟 | M | GitCode CI |
+
+> **难度说明**：S = 数十行/半天内，M = 数百行/1-2 天，L = 需架构调整/3+ 天
 
 ### P2
 
