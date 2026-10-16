@@ -8,4 +8,6 @@
   link-option = ""
 
 [dependencies]
-  lrc4cj = "0.5.0"
+  # 示例随工作区一起构建，用路径依赖指向本仓库源码；
+  # 若要从中心仓取发布版本，改为 lrc4cj = "0.6.0"（见 docs/BUILD.md「三、构建并运行 CLI」）。
+  lrc4cj = { path = "../.." }

@@ -259,11 +259,13 @@
 - ✅ 英文文档与贡献指南（README.en.md / CONTRIBUTING.md）
 - ✅ `output-type` 评估（结论：维持 dynamic）
 
-### v0.6.0 — 格式增强与编码（P1 待完成）
+### v0.6.0 — 格式增强与编码（P1，2026-10-16 大部分完成）
 
-- SRT 样式保留（`<b>`/`<i>`/`<u>`/`<font>` 原样保留，不渲染）
-- 输出编码指定（`outputEncoding!: String` 参数）
-- 自动编码检测（chardet4cj 或统计法，视误判率决定是否引入）
+- ✅ SRT 样式保留（`<b>`/`<i>`/`<u>`/`<font>` 原样保留，不渲染）—— 实测**解析与序列化两侧本就原样保留**，本版补的是回归测试 `SrtStylePreservationTests`（解析保留 / 序列化保留 / 二次往返稳定）
+- ✅ 输出编码指定 —— 实现为 `encodeText(text, charsetName!)` + `serializeBytes(lyrics, format!, outputEncoding!)`，可选任意 charset4cj 编码（不止 gbk/gb18030）；CLI 同步新增 `--encoding`
+- ⏳ 自动编码检测（chardet4cj 或统计法，视误判率决定是否引入）—— **仍未做**，本版只依赖既有 BOM + UTF-8 校验 + GBK/GB18030 回落
+
+> 落点（v0.6.0，2026-10-16）：`lrc4cj.encoding.encodeText`、`lrc4cj.core.serializeBytes`、CLI `--encoding <名称>`；单测 188 → **208 例**（新增 `src/test/encoding_output_test.cj`，含 GBK 字节锚定 `D6 D0 CE C4`、UTF-16LE 字节锚定 `41 00 2D 4E`、Big5/Shift_JIS 回读、未知编码名与 ASS 序列化的报错路径）。
 
 ### v0.7.0 — 性能与生态（P1 待完成）
 
@@ -272,8 +274,8 @@
 
 ### v0.8.0 — 编码与格式扩展（P2 待完成）
 
-- UTF-16LE/BE 解析与序列化
-- Big5 / Shift_JIS 编码扩展
+- UTF-16LE/BE 解析与序列化 —— **输出侧已可用**（v0.6.0 的 `encodeText(..., charsetName: "utf-16le")`）；**输入侧**仍是「检测到 BOM 即抛 `EncodingError`」，待本版补解析
+- Big5 / Shift_JIS 编码扩展 —— 依赖已确认可行：`charset4cj` 1.0.5 的 `Charsets.forName` 已注册 `BIG5` / `BIG5_HKSCS` / `SHIFT_JIS`（及 EUC-JP / EUC-KR / ISO-2022-JP 等 40+ 种），v0.6.0 的输出编码就是走这条路，输入侧只需接 `newDecoder()`
 - SMI / TTML 格式解析
 - 音频元数据 ID3（读取 MP3 内嵌歌词）
 
@@ -341,8 +343,8 @@
 
 | 任务 | 说明 | 难度 | 依赖 |
 |---|---|---|---|
-| SRT 样式保留 | SRT 的 `<b>`/`<i>`/`<u>`/`<font>` 标签原样保留到 `text`（与 ASS 样式标签策略一致），不渲染 | S | 无 |
-| 输出编码指定 | 序列化函数新增 `outputEncoding!: String = "utf-8"` 参数，支持 `gbk`/`gb18030` 输出；依赖 charset4cj 的 Encoder | S | charset4cj（已有） |
+| ✅ SRT 样式保留 | **已确认并回归锁定（v0.6.0）**：SRT 的 `<b>`/`<i>`/`<u>`/`<font>` 标签原样保留到 `text`（与 ASS 样式标签策略一致），不渲染。解析侧 `parser_srt.cj` 本就按原文追加，本版补 `SrtStylePreservationTests` 固定行为 | S | 无 |
+| ✅ 输出编码指定 | **已落地（v0.6.0）**：`encodeText(text, charsetName!)` + `serializeBytes(lyrics, format!, outputEncoding!)`，编码名直通 charset4cj 注册表（gbk/gb18030/utf-16le/big5/shift_jis…）；CLI 新增 `--encoding`。实现比原计划更宽——不只 gbk/gb18030 | S | charset4cj（已有） |
 | 自动编码检测 | 引入 `chardet4cj` 或自实现 BOM + 统计法检测；当前 BOM + UTF-8 校验 + GBK 回落已覆盖多数场景，误判多再引入 | M | chardet4cj（待评估） |
 
 **v0.7.0 — 性能与生态**

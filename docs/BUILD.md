@@ -103,7 +103,9 @@ cjpm test
 
 ## 三、构建并运行 CLI
 
-CLI 演示程序位于 `examples/cli/`，以 `output-type = "executable"` 构建，通过本地路径依赖链接 `lrc4cj` 动态库。
+CLI 演示程序位于 `examples/cli/`，以 `output-type = "executable"` 构建，链接 `lrc4cj` 动态库。
+
+`examples/` 是一个 `[workspace]`（`examples/cjpm.toml`，成员 `api` + `cli`，共用 `target/`），其中两个示例都用**路径依赖** `lrc4cj = { path = "../.." }` 指向本仓库源码，因此示例始终跟随工作区里的最新代码一起构建。若想改为验证中心仓的发布版本，把该行换成 `lrc4cj = "0.6.0"` 即可（v0.5.0 及更早的提交曾长期使用这种写法，两种方式都支持）。
 
 ### 构建
 
@@ -136,6 +138,9 @@ cjpm run --run-args "../../testcase/sample.srt --lrc"
 # 纯文本解析
 cjpm run --run-args "../../testcase/plain_text.lrc --plain"
 
+# 转 GBK 编码的 SRT（老车机 / 老播放器常用，v0.6.0）
+cjpm run --run-args "../../testcase/sample.lrc --format srt --output-dir ./out --encoding gbk"
+
 # 帮助
 cjpm run --run-args "--help"
 ```
@@ -154,7 +159,11 @@ cjpm run --run-args "--help"
   --plain/-p:   按纯文本解析（无时间轴）
   --stdin:      从标准输入读取（支持管道，规避路径编码问题）
   --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
+  --encoding:   输出编码，写盘时生效（utf-8/gbk/gb18030/utf-16le/big5/shift_jis…），默认 utf-8
 ```
+
+> `--encoding` 只在**写盘**路径（`--output-dir`，含 `--batch`）生效；只打印到终端或 `--play` 时不受影响。
+> 输出**不含 BOM**；需要 UTF-16 带 BOM（如 Windows 记事本）时自行前置 `FF FE`。
 
 **`--play` 播放模拟说明**：
 - 使用 `Lyrics.indexAt(timeMs)` 以 O(log n) 二分定位当前行
@@ -291,7 +300,7 @@ lrc4cj 已发布到仓颉中心仓，直接引用：
 
 **解决**：
 1. 先在 `lrc4cj/` 下执行 `cjpm build`
-2. 确认 `examples/cli/cjpm.toml` 中 `lrc4cj = { path = "../.." }` 路径正确
+2. 确认 `examples/cli/cjpm.toml` 中 `lrc4cj = { path = "../.." }` 指向的仓库根目录下有 `cjpm.toml`
 3. 在 `examples/cli/` 下执行 `cjpm build`（会自动构建依赖）
 
 ### Q8: `String.fromUtf8` 抛 IllegalArgumentException 但 `checkUtf8Encoding` 返回 true

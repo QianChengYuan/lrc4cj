@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.5.0**（已发布至仓颉中心仓，`lrc4cj = "0.5.0"`）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.6.0**（中心仓最新为 0.5.0，v0.6.0 待发布）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -18,6 +18,8 @@
 - LRC ↔ SRT ↔ WebVTT 互转
 - 播放器热路径二分定位 `Lyrics.indexAt(timeMs)`，O(log n)
 - **GBK / GB18030 解码**：UTF-8 校验失败自动回落（集成 charset4cj）
+- **编码输出**：`encodeText(text, charsetName!)` 按任意 charset4cj 编码产出字节流（gbk / gb18030 / utf-16le / big5 / shift_jis …）；`serializeBytes(...)` 一步得到「指定格式 + 指定编码」的可写盘字节
+- **CLI 输出编码**：`--encoding gbk` 让转换结果直接落成 GBK 文件（老车机 / 老播放器友好）
 - BOM 嗅探 + UTF-8 校验；UTF-16 明确报错并给出转码指引
 - **容错解析**：无小数时间标签 `[00:01]`、负时间截断为 0、秒数 ≥60 按数值计算、时间重叠保留所有行
 - **错误位置信息**：`ParseError` 携带 `ErrorPosition`（行号、列号、字节偏移）
@@ -91,13 +93,22 @@ main() {
 | GBK / GB18030 | ✅ | UTF-8 校验失败自动回落（`fallbackGbk: true`），集成 charset4cj |
 | UTF-16LE / UTF-16BE | ❌ | 检测到 BOM 即报 `EncodingError`，请先转码 |
 
+以上是**输入**侧。**输出**侧（v0.6.0）由 `encodeText` / `serializeBytes` / CLI `--encoding` 指定，可选任意 charset4cj 编码：
+
+| 输出编码 | 示例 | 说明 |
+|---|---|---|
+| UTF-8 | `--encoding utf-8`（默认） | 不写 BOM |
+| GBK / GB18030 | `--encoding gbk` | 老播放器 / 车机常用 |
+| UTF-16LE / BE | `--encoding utf-16le` | 不写 BOM，需要 BOM 时自行前置 |
+| Big5 / Shift_JIS | `--encoding big5` | 繁体中文 / 日文 |
+
 ## API 概览
 
 | 包 | 关键导出 |
 |---|---|
 | `lrc4cj.model` | `LyricWord` `LyricLine` `LyricMeta` `Lyrics` `ParseError` `LrcException` `ErrorPosition` `FileNameOrder` `FileNameGuess` `parseFileName` `NoPosition` |
-| `lrc4cj.encoding` | `BomKind` `detectBom` `decodeText` `decodeGbk` |
-| `lrc4cj.core` | `parseTimestamp` `parseSrtTime` `formatLrcTime` `formatSrtTime` `detectFormat` `LyricFormat` `LrcParser` `SrtParser` `serializeLrc` `serializeSrt` `lrcToSrt` `srtToLrc` `DocumentParser` |
+| `lrc4cj.encoding` | `BomKind` `detectBom` `decodeText` `decodeGbk` `encodeText` |
+| `lrc4cj.core` | `parseTimestamp` `parseSrtTime` `formatLrcTime` `formatSrtTime` `detectFormat` `LyricFormat` `LrcParser` `SrtParser` `serializeLrc` `serializeSrt` `serializeBytes` `lrcToSrt` `srtToLrc` `DocumentParser` |
 | `lrc4cj.sync` | `locateIndex` |
 
 > 完整 API 签名与使用示例见 [docs/API.md](docs/API.md)。
@@ -128,14 +139,15 @@ lrc4cj/                              # 动态库项目根目录
 │   │   ├── types.cj                 #   LyricWord / LyricLine / LyricMeta / Lyrics（bestTitle/bestArtist）
 │   │   ├── errors.cj                #   ParseError / LrcException / ErrorPosition
 │   │   └── filename.cj              #   FileNameOrder / FileNameGuess / parseFileName
-│   ├── encoding/                    # BOM 探测 + UTF-8 校验 + GBK/GB18030 回落
-│   │   └── encoding.cj              #   detectBom / decodeText / decodeGbk
+│   ├── encoding/                    # BOM 探测 + UTF-8 校验 + GBK/GB18030 回落 + 编码输出
+│   │   └── encoding.cj              #   detectBom / decodeText / decodeGbk / encodeText
 │   ├── core/                        # 时间解析 / 格式探测 / LRC / SRT 解析与序列化
 │   │   ├── timestamp.cj             #   parseTimestamp / parseSrtTime / formatLrcTime / formatSrtTime
 │   │   ├── detect.cj                #   detectFormat / LyricFormat / DocumentParser
 │   │   ├── parser_lrc.cj            #   LrcParser
 │   │   ├── parser_srt.cj            #   SrtParser
-│   │   └── serializer.cj            #   serializeLrc / serializeSrt / lrcToSrt / srtToLrc
+│   │   ├── serializer.cj            #   serializeLrc / serializeSrt / lrcToSrt / srtToLrc
+│   │   └── serialize_bytes.cj       #   serializeBytes（格式 + 编码 → 字节，v0.6.0）
 │   ├── sync/                        # 二分查找定位器
 │   │   └── locator.cj               #   locateIndex
 │   └── test/                        # 单元测试（package lrc4cj.test，扁平结构）
@@ -210,6 +222,7 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
   --plain/-p:   按纯文本解析（无时间轴）
   --stdin:      从标准输入读取（支持管道，规避路径编码问题）
   --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
+  --encoding:   输出编码，写盘时生效（utf-8/gbk/gb18030/utf-16le/big5/shift_jis…），默认 utf-8
 ```
 
 ## Windows 中文路径限制

@@ -14,6 +14,30 @@
 
 暂无。
 
+## [0.6.0] - 2026-10-16
+
+### Added
+
+- **编码输出 `encodeText(text, charsetName!)`**（`lrc4cj.encoding`）：`decodeText` 的对称出口，按 charset4cj 注册名输出字节流，支持 utf-8 / gbk / gb18030 / utf-16le / utf-16be / big5 / shift_jis 等 40+ 种编码。输出**不含 BOM**，需要 BOM 的消费端由调用方自行前置。
+- **字节级序列化 `serializeBytes(lyrics, format!, outputEncoding!, defaultLastDurationMs!)`**（`lrc4cj.core`）：一步产出「指定格式 + 指定编码」的可写盘字节流（LRC / SRT / WebVTT），免去先拿 `String` 再自行编码的绕路。
+- **CLI `--encoding <名称>`**：单文件与 `--batch` 批量模式在写盘时按指定编码输出（默认 `utf-8`）；只打印到终端或 `--play` 时不受影响。
+
+### Changed
+
+- `examples/cli` 与 `examples/api` 的 `lrc4cj` 依赖改为路径依赖 `{ path = "../.." }`，示例随工作区一起构建；需要按发布版本验证时改成 `lrc4cj = "0.6.0"`（见 `docs/BUILD.md`）。
+- CLI 的编码类错误不再叠加「解析失败:」前缀 —— `ParseError.EncodingError` 的 `message()` 已自带「编码错误:」。
+- 修复 `examples/api/src/detect.cj` 对 `LyricFormat` 的 `match` 未覆盖 `WebVtt` / `Ass`（此前被陈旧的 `examples/api/cjpm.lock`（锁在 lrc4cj 0.1.0）掩盖，示例改为路径依赖后才暴露）。
+
+### 无 Breaking Change（源码兼容）
+
+- `encodeText` / `serializeBytes` 为纯新增；`serializeLrc` / `serializeSrt` / `serializeWebVtt` 的签名与输出均未改动。
+- SRT 的 `<b>` / `<i>` / `<u>` / `<font color=...>` 样式标签在解析与序列化两侧**本就原样保留**（v0.3.0 起的既有行为）。v0.6.0 为它补的是**回归测试**，不是行为变更。
+
+### 说明
+
+- 本版未做 ROADMAP 里 v0.6.0 的第三项「自动编码检测」：现有 BOM + UTF-8 校验 + GBK/GB18030 回落已覆盖常见场景，待误判样本积累后再评估引入 `chardet4cj` 或统计法。
+- 单测由 188 例增至 208 例。
+
 ## [0.5.0] - 2026-09-27
 
 ### Added

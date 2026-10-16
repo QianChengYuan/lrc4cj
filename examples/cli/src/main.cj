@@ -5,6 +5,9 @@
 //   lrc4cjcli --batch <目录> [选项]       批量转换目录
 //   lrc4cjcli --stdin [选项]              从标准输入读取
 //   lrc4cjcli --path-env <变量名> [选项]  从环境变量读取路径
+//
+// 输出编码（v0.6.0）：--encoding <名称>，写盘时生效，如 gbk / gb18030 / utf-16le。
+// 默认 utf-8。不写盘（打印到终端）时不受影响。
 package lrc4cjcli
 
 import std.fs.*
@@ -16,6 +19,7 @@ import std.unicode.*
 import lrc4cj.core.*
 import lrc4cj.model.*
 import lrc4cj.encoding.decodeText
+import lrc4cj.encoding.encodeText
 
 main(args: Array<String>) {
     var path = ""
@@ -29,6 +33,8 @@ main(args: Array<String>) {
     var batchDir = ""
     var outputDir = ""
     var outputFormat = "" // lrc/srt/vtt/json/csv/txt
+    // v0.6.0 新增：输出编码（写盘时生效）
+    var outputEncoding = "utf-8"
     var i = 0
     while (i < args.size) {
         if (args[i] == "--path-env") {
@@ -96,6 +102,15 @@ main(args: Array<String>) {
                 eprintln("--format 需要一个格式参数")
                 exit(1)
             }
+        } else if (args[i] == "--encoding") {
+            // --encoding <名称>：输出编码，仅写盘路径生效
+            if (i + 1 < args.size) {
+                outputEncoding = args[i + 1]
+                i += 2
+            } else {
+                eprintln("--encoding 需要一个编码名参数（如 gbk / gb18030 / utf-16le）")
+                exit(1)
+            }
         } else if (args[i] == "--stdin") {
             fromStdin = true
             i += 1
@@ -136,7 +151,7 @@ main(args: Array<String>) {
                 exit(1)
             }
         }
-        batchConvert(batchDir, outputDir, outputFormat)
+        batchConvert(batchDir, outputDir, outputFormat, outputEncoding)
         return
     }
     // 单文件模式
@@ -184,7 +199,7 @@ main(args: Array<String>) {
             let srcPath = if (fromStdin) { Path("stdin") } else { Path(path) }
             let outPath = Path(outputDir).join(srcPath.fileNameWithoutExtension + "." + outputFormat)
             let content = convertToFormat(lyrics, outputFormat)
-            File.writeTo(outPath, content.toArray())
+            File.writeTo(outPath, encodeText(content, charsetName: outputEncoding))
             println("已输出: ${outPath}")
         } else if (play) {
             playTimeline(lyrics, speed)
@@ -198,7 +213,11 @@ main(args: Array<String>) {
             printTimeline(lyrics)
         }
     } catch (e: LrcException) {
-        eprintln("解析失败: ${e.message}")
+        // 编码类错误已在 ParseError.message() 里带「编码错误:」前缀，不再叠加「解析失败」
+        eprintln(match (e.error) {
+            case ParseError.EncodingError(_, _) => e.message
+            case _ => "解析失败: ${e.message}"
+        })
         exit(1)
     } catch (e: Exception) {
         eprintln("错误: ${e.message}")
@@ -207,7 +226,7 @@ main(args: Array<String>) {
 }
 
 // 批量转换：递归扫描源目录中的歌词/字幕文件，转换为目标格式输出到目标目录。
-func batchConvert(srcDir: String, dstDir: String, format: String): Unit {
+func batchConvert(srcDir: String, dstDir: String, format: String, encoding: String): Unit {
     let srcPath = Path(srcDir)
     let dstPath = Path(dstDir)
     if (!exists(srcPath)) {
@@ -237,7 +256,7 @@ func batchConvert(srcDir: String, dstDir: String, format: String): Unit {
                 let outName = fi.path.fileNameWithoutExtension + "." + format
                 let outPath = dstPath.join(outName)
                 let content = convertToFormat(lyrics, format)
-                File.writeTo(outPath, content.toArray())
+                File.writeTo(outPath, encodeText(content, charsetName: encoding))
                 println("✓ ${fi.path.fileName} → ${outName}")
                 successFiles.add(fi.path.fileName)
             } catch (e: Exception) {
@@ -365,6 +384,7 @@ func printUsage(): Unit {
     println("  --batch <目录>:       批量处理目录中的所有歌词/字幕文件（递归扫描）")
     println("  --output-dir <目录>:  输出到指定目录")
     println("  --format <格式>:      指定输出格式 (lrc/srt/vtt/json/csv/txt)")
+    println("  --encoding <名称>:    输出编码 (utf-8/gbk/gb18030/utf-16le/big5/shift_jis)，写盘时生效")
     println("")
     println("示例:")
     println("  lrc4cjcli song.lrc --srt              # LRC 转 SRT，输出到 stdout")

@@ -15,6 +15,7 @@
 - [lrc4cj.model — 播放器同步器（v0.4.0 新增）](#lrc4cjmodel--播放器同步器v040-新增)
 - [lrc4cj.model — 双语歌词配对（v0.4.0 新增）](#lrc4cjmodel--双语歌词配对v040-新增)
 - [lrc4cj.encoding — 编码探测与解码](#lrc4cjencoding--编码探测与解码)
+- [lrc4cj.encoding — 编码输出（v0.6.0 新增）](#lrc4cjencoding--编码输出v060-新增)
 - [lrc4cj.core — 解析器与序列化器](#lrc4cjcore--解析器与序列化器)
 - [lrc4cj.core — ASS/SSA 解析器（v0.4.0 新增）](#lrc4cjcore--assssa-解析器v040-新增)
 - [lrc4cj.core — 导出器（v0.3.0 新增）](#lrc4cjcore--导出器v030-新增)
@@ -649,6 +650,38 @@ public func decodeGbk(data: Array<UInt8>): String
 
 ---
 
+## lrc4cj.encoding — 编码输出（v0.6.0 新增）
+
+### `encodeText`
+
+```cangjie
+public func encodeText(text: String, charsetName!: String = "utf-8"): Array<UInt8>
+```
+
+`decodeText` 的对称出口：把字符串按指定编码编成字节流。`charsetName` 取 charset4cj 的规范名或其别名，**大小写不敏感**，常用的有：
+
+| 名称 | 说明 |
+|---|---|
+| `utf-8`（默认） | 输出不含 BOM |
+| `gbk` / `gb18030` | 简体中文旧编码（GB18030 是 GBK 超集） |
+| `utf-16le` / `utf-16be` | **不写 BOM**；需要 BOM 的消费端（如 Windows 记事本）请自行前置 `FF FE` / `FE FF` |
+| `big5` / `shift_jis` | 繁体中文 / 日文 |
+
+完整可选列表以 `charset4cj` 注册表为准（40+ 种，含 EUC-KR / EUC-JP / ISO-2022-JP 等）。
+
+```cangjie
+import lrc4cj.encoding.encodeText
+
+let bytes = encodeText("[00:12.46]中文歌词", charsetName: "gbk")
+File.writeTo(Path("out.lrc"), bytes)   // 落盘即 GBK 文件
+```
+
+**抛出**：`LrcException(EncodingError(..., NoPosition))` —— 编码名无法识别，或编码过程失败。未知名的报错会列出常用名便于自查。
+
+> **为什么不写 BOM**：同一份文本在不同消费端对 BOM 的要求相反（Windows 记事本要 UTF-16 带 BOM，多数播放器却把 BOM 当正文首字符）。库只负责「正文的编码字节」，BOM 这类容器层约定留给调用方。
+
+---
+
 ## lrc4cj.core — 解析器与序列化器
 
 ### 时间解析与格式化
@@ -903,6 +936,27 @@ public let DEFAULT_LAST_DURATION_MS = Int64(3000)
 ```
 
 默认末行时长（毫秒），用于 LRC→SRT 转换时估算最后一行的结束时间。
+
+#### `serializeBytes`（v0.6.0 新增）
+
+```cangjie
+public func serializeBytes(lyrics: Lyrics, format!: LyricFormat,
+    outputEncoding!: String = "utf-8",
+    defaultLastDurationMs!: Int64 = DEFAULT_LAST_DURATION_MS): Array<UInt8>
+```
+
+一步产出可直接写盘的字节流：先按 `format` 序列化（`Lrc` / `Srt` / `WebVtt`），再按 `outputEncoding` 编码。
+
+**分层约定**：`serializeLrc` / `serializeSrt` / `serializeWebVtt` 一律返回 `String`，**不假设任何落盘编码**；需要字节时才用本函数（或自行调 `encodeText`）。这样「文本长什么样」与「字节长什么样」是两件独立的事。
+
+```cangjie
+import lrc4cj.core.serializeBytes
+
+let bytes = serializeBytes(lyrics, format: LyricFormat.Srt, outputEncoding: "gbk")
+File.writeTo(Path("out.srt"), bytes)
+```
+
+**抛出**：`LrcException(UnsupportedFormat(...))` —— `format` 为 `Ass`（ASS/SSA 当前只支持解析，不支持序列化）或 `Unknown`；`LrcException(EncodingError(...))` —— 编码名无法识别。
 
 ---
 
