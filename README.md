@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.9.1**（已发布中心仓 v0.1.0 ～ v0.7.0，v0.8.0 / v0.9.0 / v0.9.1 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.9.2**（已发布中心仓 v0.1.0 ～ v0.7.0，v0.8.0 / v0.9.0 / v0.9.1 / v0.9.2 待发布）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -227,7 +227,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（291 例）
+# 2. 运行单元测试（292 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -277,6 +277,11 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ## 变更记录
+
+### v0.9.2（待发布）
+
+- **修复** TTML 裸秒 `begin`（如 Apple Music / AMLL 的 `begin="1.278"`）被丢弃；真实 AMLL 文件行数由 6/18、53/78 恢复为 18/18、78/78
+- **测试** 新增 `bareSecondsBegin` 用例，291 → 292
 
 ### v0.9.1（待发布）
 

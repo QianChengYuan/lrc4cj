@@ -1021,6 +1021,7 @@ public class TtmlParser <: DocumentParser<Lyrics> {
 | 完整时钟 | `00:00:01.000` | 复用 `parseSrtTime` |
 | 省略小时 | `00:02.500` | 复用 `parseWebVttTime` |
 | 无小数时钟 | `00:00:05` | 补 `.000` 后解析 |
+| 裸秒（Apple Music / AMLL） | `1.278` | 按秒 ×1000 取整（v0.9.2 新增） |
 | 偏移 | `1.5s` / `1500ms` / `1m30s` / `2h` | 按单位累加；`ms` 优先于 `m` 处理 |
 | 帧 | `10f` | `10 * 1000 / frameRate`；帧率取 `ttp:frameRate`，缺省 30fps |
 

@@ -153,6 +153,17 @@ class TtmlParserTests {
     }
 
     @TestCase
+    func bareSecondsBegin() {
+        // Apple Music / AMLL TTML 使用无单位裸秒 begin，应解析为毫秒而不是丢弃
+        let text = "<tt><body><div><p begin=\"1.278\">裸秒一</p><p begin=\"59.028\">裸秒二</p><p begin=\"0.5\">裸秒三</p></div></body></tt>"
+        let lyrics = TtmlParser().parseText(text)
+        @Expect(lyrics.lines.size, 3)
+        @Expect(lyrics.lines[0].start, 500)
+        @Expect(lyrics.lines[1].start, 1278)
+        @Expect(lyrics.lines[2].start, 59028)
+    }
+
+    @TestCase
     func entityAndBrHandling() {
         let text = "<tt><body><div><p begin=\"1s\">A<br/>B &amp; C</p></div></body></tt>"
         let lyrics = TtmlParser().parseText(text)

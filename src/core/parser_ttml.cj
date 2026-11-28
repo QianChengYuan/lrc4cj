@@ -121,6 +121,11 @@ func parseTtmlTime(raw: String, frameRate: Int64): ?Int64 {
             return Some(Int64(num))
         }
     }
+    // Apple Music / AMLL 导出的 TTML 直接以秒为单位写 begin（如 begin="1.278"），
+    // 没有单位后缀；此处把纯数字按秒解析，否则这些行会被静默丢弃。
+    if (let Some(seconds) <- Float64.tryParse(s)) {
+        return Some(Int64(seconds * 1000.0 + 0.5))
+    }
     var total = Float64(0)
     var count = 0
     for (md in TTML_TIME_UNIT.findAll(s, group: true)) {

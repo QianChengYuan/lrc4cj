@@ -2,7 +2,7 @@
 
 > LRC / SRT lyrics and subtitle parser library for the Cangjie language.
 
-**Current version: v0.9.1** (v0.1.0 - v0.7.0 published; v0.8.0 / v0.9.0 / v0.9.1 pending release) | Cangjie SDK 1.1.0 LTS
+**Current version: v0.9.2** (v0.1.0 - v0.7.0 published; v0.8.0 / v0.9.0 / v0.9.1 / v0.9.2 pending release) | Cangjie SDK 1.1.0 LTS
 
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 
@@ -97,7 +97,7 @@ main() {
 
 ```bash
 cjpm build          # Build
-cjpm test           # Run 291 unit tests
+cjpm test           # Run 292 unit tests
 ```
 
 See [docs/BUILD.md](docs/BUILD.md) for detailed instructions.
