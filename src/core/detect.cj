@@ -12,11 +12,13 @@ import lrc4cj.model.NoPosition
 // 歌词/字幕格式种类
 // 手写 Equatable 而非 @Derive[Equatable]：避免 IDE 语言服务器无法展开 Derive 宏时，
 // 把所有引用该枚举的位置误报为「类型未声明 / 语法错误」。
-public enum LyricFormat <: Equatable<LyricFormat> {
+public enum LyricFormat <: Equatable<LyricFormat> & ToString {
     | Lrc
     | Srt
     | WebVtt
     | Ass
+    | Smi    // v0.8.0 新增：SAMSI / SMI（三星老字幕格式）
+    | Ttml   // v0.8.0 新增：TTML / DFXP（XML 定时文本）
     | Unknown
 
     public operator func ==(rhs: LyricFormat): Bool {
@@ -25,14 +27,32 @@ public enum LyricFormat <: Equatable<LyricFormat> {
             case (LyricFormat.Srt, LyricFormat.Srt) => true
             case (LyricFormat.WebVtt, LyricFormat.WebVtt) => true
             case (LyricFormat.Ass, LyricFormat.Ass) => true
+            case (LyricFormat.Smi, LyricFormat.Smi) => true
+            case (LyricFormat.Ttml, LyricFormat.Ttml) => true
             case (LyricFormat.Unknown, LyricFormat.Unknown) => true
             case _ => false
+        }
+    }
+
+    public func toString(): String {
+        match (this) {
+            case LyricFormat.Lrc => "LRC"
+            case LyricFormat.Srt => "SRT"
+            case LyricFormat.WebVtt => "WebVTT"
+            case LyricFormat.Ass => "ASS/SSA"
+            case LyricFormat.Smi => "SMI/SAMI"
+            case LyricFormat.Ttml => "TTML/DFXP"
+            case LyricFormat.Unknown => "Unknown"
         }
     }
 }
 
 // LRC 特征：行内含 [mm:ss.xx] 时间标签（ASCII 结构，正则安全）
 private let LRC_HINT = Regex(#"\[\d{1,3}:\d{1,2}[.:]\d{1,3}\]"#)
+// SMI 特征：<SAMI 根标签（大小写不敏感）
+private let SMI_HINT = Regex(#"<[Ss][Aa][Mm][Ii]\b"#)
+// TTML 特征：<tt 根标签（可带 tt: 前缀），且含 begin 属性
+private let TTML_HINT = Regex(#"<[Tt][Tt](?::[Tt][Tt])?[\s>]"#)
 
 // 解析器统一接口（设计方案第 9 节预留抽象）。
 // parse 从文件路径读取并解析，可能抛 LrcException；
@@ -70,6 +90,16 @@ public func detectFormat(content: Array<UInt8>): LyricFormat {
     if (text.contains("[Script Info]")) {
         return LyricFormat.Ass
     }
+    // SMI 特征：<SAMI> 根标签 + <SYNC Start=...>
+    if (let Some(_) <- SMI_HINT.find(text)) {
+        return LyricFormat.Smi
+    }
+    // TTML 特征：<tt> 根标签 + begin 属性（避免与 HTML <title> 等混淆）
+    if (text.contains("begin=") || text.contains("begin =")) {
+        if (let Some(_) <- TTML_HINT.find(text)) {
+            return LyricFormat.Ttml
+        }
+    }
     return LyricFormat.Unknown
 }
 
@@ -83,7 +113,12 @@ func readAllBytes(path: String): Array<UInt8> {
 }
 
 // 规范换行：CRLF / CR 统一为 LF。
+// 大文件优化（v0.8.0）：LF-only 输入（绝大多数 LRC/字幕）直接返回原串，
+// 避免两次全量 replace 产生的两份临时拷贝。
 func normalizeLineEndings(text: String): String {
+    if (!text.contains("\r")) {
+        return text
+    }
     return text.replace("\r\n", "\n").replace("\r", "\n")
 }
 

@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.7.0**（中心仓最新为 0.5.0，v0.6.0/v0.7.0 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.9.0**（已发布中心仓 v0.1.0 ～ v0.7.0，v0.8.0 / v0.9.0 待发布）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -31,6 +31,10 @@
 - **播放器同步器**：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange`）
 - **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
 - **ASS/SSA 基础解析**：`AssParser` 解析 ASS/SSA 字幕，保留样式标签
+- **SMI / TTML 解析**（v0.8.0）：`SmiParser`（SAMI，`<SYNC Start=毫秒>`）/ `TtmlParser`（TTML/DFXP，支持时钟、偏移与帧时间）；解析-only，不支持序列化
+- **MP3 内嵌歌词**（v0.8.0）：`parseId3Lyrics` / `parseId3LyricsBytes` 读取 ID3v2.2/2.3/2.4 的 USLT/ULT 帧（Latin-1 / UTF-16 / UTF-8），CLI 与 `--batch` 对 `.mp3` 自动提取；只读不改标签
+- **插件化注册表**（v0.9.0）：`ParserRegistry` / `SerializerRegistry` 可按格式注册或覆盖解析器与序列化器，并维护扩展名映射；内置实现默认注册，线程安全
+- **异步解析**（v0.9.0）：`parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll` 基于 `spawn` + `Future`，把阻塞 IO 与解析放到独立仓颉线程
 - **CLI 批量转换**（v0.5.0）：`--batch <目录> --output-dir <目录> --format <lrc|srt|vtt|json|csv|txt>` 递归扫描批量转换
 - **自动编码检测**（v0.7.0）：`detectEncoding` / `decodeText(data, autoDetect: true)`，BOM + UTF-8 校验 + UTF-16 NUL 特征 + 统计打分
 - **输入编码扩展**（v0.7.0）：`decodeWithCharset` 支持 UTF-16LE/BE（自动剥 BOM）、Big5、Shift_JIS、GBK 等 charset4cj 注册编码；CLI `--input-encoding <名称|auto>`
@@ -84,6 +88,11 @@ main() {
 | LRC（行级） | ✅ | ✅ | 多标签并列展开为多行 |
 | 增强 LRC（逐字） | ✅ | ✅ | `<mm:ss.xx>字` 标记 |
 | SRT | ✅ | ✅ | 序号缺失/不连续容错；结束时间在解析侧丢弃，序列化时估算 |
+| WebVTT | ✅ | ✅ | `WebVttParser` / `serializeWebVtt`，NOTE/STYLE 跳过 |
+| ASS / SSA | ✅ | — | `AssParser`，样式标签原样保留；暂无序列化 |
+| SMI / SAMI | ✅（v0.8.0） | — | `SmiParser`，`<SYNC Start=毫秒>`；暂无序列化 |
+| TTML / DFXP | ✅（v0.8.0） | — | `TtmlParser`，begin 支持时钟/偏移/帧；暂无序列化 |
+| MP3 内嵌（ID3v2） | ✅（v0.8.0） | — | `parseId3Lyrics`，读取 USLT/ULT 帧后按文本内容分派解析 |
 | plain 文本 | ✅ | — | `LrcParser().parsePlain(text)`，时间轴置 0 |
 
 ## 编码支持
@@ -115,7 +124,10 @@ main() {
 |---|---|
 | `lrc4cj.model` | `LyricWord` `LyricLine` `LyricMeta` `Lyrics` `ParseError` `LrcException` `ErrorPosition` `FileNameOrder` `FileNameGuess` `parseFileName` `NoPosition` |
 | `lrc4cj.encoding` | `BomKind` `detectBom` `decodeText` `decodeGbk` `decodeWithCharset` `DetectedEncoding` `detectEncoding` `detectedEncodingName` `encodeText` |
-| `lrc4cj.core` | `parseTimestamp` `parseSrtTime` `formatLrcTime` `formatSrtTime` `detectFormat` `LyricFormat` `LrcParser` `SrtParser` `serializeLrc` `serializeSrt` `serializeBytes` `lrcToSrt` `srtToLrc` `DocumentParser` |
+| `lrc4cj.core` | `parseTimestamp` `parseSrtTime` `formatLrcTime` `formatSrtTime` `detectFormat` `LyricFormat` `LrcParser` `SrtParser` `WebVttParser` `AssParser` `SmiParser` `TtmlParser` `serializeLrc` `serializeSrt` `serializeBytes` `lrcToSrt` `srtToLrc` `DocumentParser` |
+| `lrc4cj.id3` | `parseId3Lyrics` `parseId3LyricsBytes` `Id3Lyrics`（v0.8.0 新增） |
+| `lrc4cj.plugin` | `ParserRegistry` `SerializerRegistry`（v0.9.0 新增） |
+| `lrc4cj.async` | `parseAsync` `parseTextAsync` `parseBatchAsync` `waitAll`（v0.9.0 新增） |
 | `lrc4cj.sync` | `locateIndex` |
 
 > 完整 API 签名与使用示例见 [docs/API.md](docs/API.md)。
@@ -149,13 +161,24 @@ lrc4cj/                              # 动态库项目根目录
 │   ├── encoding/                    # BOM 探测 + UTF-8 校验 + GBK 回落 + 自动检测 + 编码输入输出
 │   │   └── encoding.cj              #   detectBom / decodeText / decodeGbk / decodeWithCharset /
 │   │                                #   detectEncoding / DetectedEncoding / encodeText
-│   ├── core/                        # 时间解析 / 格式探测 / LRC / SRT 解析与序列化
+│   ├── core/                        # 时间解析 / 格式探测 / 各格式解析与序列化
 │   │   ├── timestamp.cj             #   parseTimestamp / parseSrtTime / formatLrcTime / formatSrtTime
 │   │   ├── detect.cj                #   detectFormat / LyricFormat / DocumentParser
 │   │   ├── parser_lrc.cj            #   LrcParser
 │   │   ├── parser_srt.cj            #   SrtParser
+│   │   ├── parser_vtt.cj            #   WebVttParser
+│   │   ├── parser_ass.cj            #   AssParser
+│   │   ├── parser_smi.cj            #   SmiParser（v0.8.0）
+│   │   ├── parser_ttml.cj           #   TtmlParser / parseTtmlTime（v0.8.0）
+│   │   ├── html_text.cj             #   SMI/TTML 共用标记工具（v0.8.0）
 │   │   ├── serializer.cj            #   serializeLrc / serializeSrt / lrcToSrt / srtToLrc
 │   │   └── serialize_bytes.cj       #   serializeBytes（格式 + 编码 → 字节，v0.6.0）
+│   ├── id3/                         # MP3 内嵌歌词（ID3v2 USLT/ULT，v0.8.0）
+│   │   └── id3.cj                   #   parseId3Lyrics / parseId3LyricsBytes / Id3Lyrics
+│   ├── plugin/                      # 插件化注册表（v0.9.0）
+│   │   └── plugin.cj                #   ParserRegistry / SerializerRegistry
+│   ├── async/                       # 异步解析（v0.9.0）
+│   │   └── async.cj                 #   parseAsync / parseTextAsync / parseBatchAsync / waitAll
 │   ├── sync/                        # 二分查找定位器
 │   │   └── locator.cj               #   locateIndex
 │   └── test/                        # 单元测试（package lrc4cj.test，扁平结构）
@@ -166,6 +189,10 @@ lrc4cj/                              # 动态库项目根目录
 │       ├── locator_test.cj          #   定位器测试（6 例）
 │       ├── encoding_test.cj         #   编码解码测试（10 例）
 │       ├── encoding_input_test.cj   #   输入编码检测 / UTF-16 / Big5 / Shift_JIS 测试（29 例）
+│       ├── parser_smi_ttml_test.cj  #   SMI / TTML 解析测试（15 例，v0.8.0）
+│       ├── id3_test.cj              #   ID3v2.2/2.3/2.4 内嵌歌词测试（9 例，v0.8.0）
+│       ├── plugin_test.cj           #   插件注册表测试（9 例，v0.9.0）
+│       ├── async_test.cj            #   异步解析测试（4 例，v0.9.0）
 │       ├── filename_test.cj         #   文件名兜底测试（24 例，含音轨序号剥离 10 例）
 │       └── fixture_test.cj          #   真实样本端到端测试（11 例）
 ├── testcase/                        # 测试素材（27 个样本文件 + README.md）
@@ -198,7 +225,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（237 例）
+# 2. 运行单元测试（274 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -248,6 +275,23 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ## 变更记录
+
+### v0.9.0
+
+- **新增** 插件化注册表：`ParserRegistry`（格式 → 解析器、扩展名 → 格式）/ `SerializerRegistry`（格式 → 序列化器），支持注册与覆盖；内置 6 种解析器与 3 种序列化器默认注册，读写由 `Mutex` 保护
+- **新增** `LyricFormat` 实现 `ToString`（`LRC` / `SRT` / `WebVTT` / `ASS/SSA` / `SMI/SAMI` / `TTML/DFXP` / `Unknown`）
+- **新增** 异步解析：`parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll`，基于 `spawn` + `Future`
+- 测试数量：261 → 274（新增 `plugin_test.cj` 9 例、`async_test.cj` 4 例）
+
+### v0.8.0
+
+- **新增** SMI / SAMI 解析：`SmiParser`，`<SYNC Start=毫秒>` 时间轴、`<TITLE>` 元数据、`<br>` 与实体处理
+- **新增** TTML / DFXP 解析：`TtmlParser`，`begin` 支持时钟（`HH:MM:SS.mmm` / `MM:SS.mmm`）、偏移（`1.5s` / `1500ms` / `1m30s`）与帧（`10f`，按 `ttp:frameRate`，缺省 30fps）
+- **新增** `LyricFormat.Smi` / `.Ttml`；`detectFormat` 自动识别，CLI 单文件与 `--batch` 均支持读取
+- **说明** 两种格式均为解析-only，`serializeBytes` 对其抛 `UnsupportedFormat`
+- **新增** ID3v2 内嵌歌词：`parseId3Lyrics` / `parseId3LyricsBytes`（v2.2/2.3/2.4，USLT/ULT，Latin-1/UTF-16/UTF-8）；CLI 对 `.mp3` 自动提取
+- **优化** `normalizeLineEndings` 对 LF-only 输入直接返回原串，避免两次全量拷贝
+- 测试数量：237 → 261（新增 `parser_smi_ttml_test.cj` 15 例、`id3_test.cj` 9 例）
 
 ### v0.7.0
 

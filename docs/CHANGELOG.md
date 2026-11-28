@@ -14,6 +14,61 @@
 
 暂无。
 
+## [0.9.0] - 2026-11-28（待发布）
+
+### Added
+
+- **插件化注册表**（`lrc4cj.plugin`）：`ParserRegistry` 与 `SerializerRegistry`，
+  支持按格式注册/覆盖解析器与序列化器、按扩展名注册/覆盖格式映射；内置实现构造时自动注册。
+  读写由 `Mutex` 保护，`ParserRegistry.parse(path)` 先按内容探测、失败时按扩展名兜底。
+- **LyricFormat.ToString**：实现 `ToString` 接口，返回可读格式名（`LRC` / `WebVTT` / `ASS/SSA` 等）。
+- **异步解析**（`lrc4cj.async`）：`parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll`，
+  基于 `spawn` + `Future<Lyrics>` 把阻塞 IO 与解析放到独立仓颉线程；批量结果与输入顺序一致。
+- 单元测试新增 `src/test/plugin_test.cj`（9 例）与 `src/test/async_test.cj`（4 例），总数 261 → 274。
+
+### Changed
+
+- `cjpm.toml` 版本号 `0.8.0` → `0.9.0`，description 补充「插件化注册表」。
+- `LyricFormat` 的接口约束扩展为 `Equatable<LyricFormat> & ToString`。
+
+### 无 Breaking Change（源码兼容）
+
+- 内置解析/序列化行为未变；注册表为增量 API。
+
+## [0.8.0] - 2026-11-28（待发布）
+
+### Added
+
+- **SMI / SAMI 解析**（`lrc4cj.core.SmiParser`）：`<SYNC Start=毫秒>` 时间轴、`<TITLE>` 元数据、
+  `<br>` 换行与 HTML 实体还原；无 `Start` 或非数字的 `<SYNC>` 跳过。
+- **TTML / DFXP 解析**（`lrc4cj.core.TtmlParser`）：`<p begin="...">` 元素。
+  `begin` 支持完整时钟（`HH:MM:SS.mmm`）、省略小时时钟（`MM:SS.mmm`）、无小数时钟、
+  偏移（`1.5s` / `1500ms` / `1m30s` / `2h`）与帧（`10f`，按 `ttp:frameRate`，缺省 30fps）。
+  `<span>` 等行内标签剥离，`<br>` 换行，`end` / `dur` 丢弃。
+- **共用标记工具**（`lrc4cj.core.html_text.cj`）：`stripMarkup` / `unescapeEntities` / `attributeValue`，供两种新解析器复用。
+- **格式探测与 CLI**：`LyricFormat.Smi` / `.Ttml`；`detectFormat` 识别，CLI 单文件与 `--batch` 扩展名扫描
+  纳入 `.smi` / `.ttml` / `.dfxp`。
+- **ID3v2 内嵌歌词**（`lrc4cj.id3`）：`parseId3Lyrics` / `parseId3LyricsBytes`，
+  支持 v2.2 ULT / v2.3 / v2.4 USLT 帧、syncsafe 大小、扩展头跳过与 0/1/2/3 四种文本编码；
+  提取文本按 `detectFormat` 分派到 LRC/SRT/WebVTT 解析器，纯文本走 `parsePlain`。只读，不写回标签。
+- **CLI MP3 提取**：`.mp3` 在格式探测之前先尝试 ID3 提取（否则 USLT 正文的时间戳会让二进制文件被误判为 LRC）；
+  `--batch` 扩展名扫描纳入 `.mp3`。
+- 单元测试新增 `src/test/parser_smi_ttml_test.cj`（15 例）与 `src/test/id3_test.cj`（9 例），总数 237 → 261。
+
+### Changed
+
+- `cjpm.toml` 版本号 `0.7.0` → `0.8.0`，description 补充 SMI / TTML。
+- `normalizeLineEndings` 对 LF-only 输入直接返回原串，避免两次全量 `replace` 产生的临时拷贝（大文件优化的低风险部分）。
+- `serializeBytes` 对 `.Smi` / `.Ttml` 抛 `UnsupportedFormat`（与 `.Ass` 一致，解析-only）。
+
+### Bug Fixes
+
+- TTML `1500ms` 原被单位正则误拆为 `1500m`（分钟，90,000,000ms）；现优先处理 `ms` 后缀，结果 1500ms。
+
+### 无 Breaking Change（源码兼容）
+
+- 仅新增枚举构造器和类；既有 API 签名与行为未改动。注意 `match (LyricFormat)` 的穷举分支需补 `.Smi` / `.Ttml`。
+
 ## [0.7.0] - 2026-11-28
 
 ### Added
@@ -378,6 +433,8 @@ try {
 | 0.5.0 | 188 | CLI 批量转换、英文文档、贡献指南、覆盖率报告、output-type 评估 |
 | 0.6.0 | 208 | 输出编码指定、字节级序列化、CLI `--encoding` |
 | 0.7.0 | 237 | 自动编码检测、UTF-16/Big5/Shift_JIS 输入、CLI `--input-encoding`、多平台 CI |
+| 0.8.0 | 261 | SMI / TTML 解析、ID3v2 内嵌歌词、帧时间换算、共用标记工具 |
+| 0.9.0 | 274 | 插件化注册表、扩展名映射、异步解析、LyricFormat.ToString |
 
 ---
 

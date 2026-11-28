@@ -2,7 +2,7 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.7.0
+> 库版本：0.9.0
 
 ## 目录
 
@@ -19,9 +19,13 @@
 - [lrc4cj.encoding — 编码输出（v0.6.0 新增）](#lrc4cjencoding--编码输出v060-新增)
 - [lrc4cj.core — 解析器与序列化器](#lrc4cjcore--解析器与序列化器)
 - [lrc4cj.core — ASS/SSA 解析器（v0.4.0 新增）](#lrc4cjcore--assssa-解析器v040-新增)
+- [lrc4cj.core — SMI / TTML 解析器（v0.8.0 新增）](#lrc4cjcore--smi--ttml-解析器v080-新增)
 - [lrc4cj.core — 导出器（v0.3.0 新增）](#lrc4cjcore--导出器v030-新增)
 - [lrc4cj.core — 流式解析（v0.3.0 新增）](#lrc4cjcore--流式解析v030-新增)
 - [lrc4cj.sync — 二分定位器](#lrc4cjsync--二分定位器)
+- [lrc4cj.id3 — MP3 内嵌歌词（v0.8.0 新增）](#lrc4cjid3--mp3-内嵌歌词v080-新增)
+- [lrc4cj.plugin — 插件化注册表（v0.9.0 新增）](#lrc4cjplugin--插件化注册表v090-新增)
+- [lrc4cj.async — 异步解析（v0.9.0 新增）](#lrc4cjasync--异步解析v090-新增)
 - [完整使用示例](#完整使用示例)
 - [v0.2.0 变更摘要](#v020-变更摘要)
 - [v0.3.0 变更摘要](#v030-变更摘要)
@@ -837,6 +841,8 @@ public enum LyricFormat <: Equatable<LyricFormat> {
     | Srt
     | WebVtt    // v0.3.0 新增
     | Ass       // v0.4.0 新增
+    | Smi       // v0.8.0 新增
+    | Ttml      // v0.8.0 新增
     | Unknown
 }
 ```
@@ -966,6 +972,52 @@ public class AssParser <: DocumentParser<Lyrics> {
 **Dialogue 行分割**：按 `Format:` 定义的字段数分割前 n-1 个字段（按逗号），第 n 个字段（`Text`）保留剩余部分（可能含逗号）。
 
 `parse` 自动填充 `fileName` 并启用 GBK 回落。
+
+### SMI / TTML 解析器（v0.8.0 新增）
+
+两者均为**解析-only**，序列化请看 `serializeBytes`（对这两种格式抛 `UnsupportedFormat`）。
+
+#### `SmiParser`（class <: DocumentParser<Lyrics>）
+
+```cangjie
+public class SmiParser <: DocumentParser<Lyrics> {
+    public init()
+    public func parse(path: String): Lyrics
+    public func detect(content: Array<UInt8>): Bool
+    public func parseText(text: String, fileName!: ?String = None): Lyrics
+}
+```
+
+解析 SMI / SAMI（Windows Media Player 早期字幕格式）：
+
+- `<SYNC Start=NNNN>` 的 `NNNN` 单位为毫秒，直接作为 `LyricLine.start`；
+- 每段正文取相邻 `<SYNC>` 之间的内容，剥离 `<P>` / `<FONT>` 等结构标签，`<br>` 转换行，`&amp;` 等实体还原；
+- `<TITLE>` 写入 `meta.title`，无标题时由 `fileName` 兜底；
+- 无 `Start` 或值非数字的 `<SYNC>` 跳过。
+
+#### `TtmlParser`（class <: DocumentParser<Lyrics>）
+
+```cangjie
+public class TtmlParser <: DocumentParser<Lyrics> {
+    public init()
+    public func parse(path: String): Lyrics
+    public func detect(content: Array<UInt8>): Bool
+    public func parseText(text: String, fileName!: ?String = None): Lyrics
+}
+```
+
+解析 TTML / DFXP（XML 定时文本标准）的 `<p begin="...">` 元素。`begin` 支持：
+
+| 形式 | 示例 | 换算 |
+|---|---|---|
+| 完整时钟 | `00:00:01.000` | 复用 `parseSrtTime` |
+| 省略小时 | `00:02.500` | 复用 `parseWebVttTime` |
+| 无小数时钟 | `00:00:05` | 补 `.000` 后解析 |
+| 偏移 | `1.5s` / `1500ms` / `1m30s` / `2h` | 按单位累加；`ms` 优先于 `m` 处理 |
+| 帧 | `10f` | `10 * 1000 / frameRate`；帧率取 `ttp:frameRate`，缺省 30fps |
+
+`<span>` 等行内标签剥离，`<br>` 转换行；`end` / `dur` 丢弃（模型仅含 `start`）；`<title>` 写入 `meta.title`。
+无 `begin` 的 `<p>` 跳过；`Lyrics` 构造时按 `start` 升序稳定排序。
 
 ### 序列化器
 
@@ -1133,6 +1185,143 @@ public func locateIndex(starts: Array<Int64>, timeMs: Int64): ?Int64
 时间复杂度 O(log n)。要求 `starts` 已按升序排列（由调用方保证）。
 
 > `Lyrics.indexAt(timeMs)` 内部即调用此函数，使用构造时缓存的 `starts` 数组。
+
+---
+
+## lrc4cj.id3 — MP3 内嵌歌词（v0.8.0 新增）
+
+从 MP3 的 ID3v2 标签中读取 USLT（v2.3/v2.4）/ ULT（v2.2）帧。**只读，不写回标签**。
+
+### `Id3Lyrics`（struct）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `version` | `Int64` | ID3v2 主版本号：2 / 3 / 4 |
+| `language` | `String` | ISO-639-2 语言码，如 `eng` / `zho` |
+| `description` | `String` | 帧描述（可能为空） |
+| `text` | `String` | 原始歌词文本 |
+| `lyrics` | `Lyrics` | 按文本内容自动分派解析器后的结果 |
+
+### `parseId3Lyrics`
+
+```cangjie
+public func parseId3Lyrics(path: String): ?Id3Lyrics
+```
+
+读取文件并解析。IO 失败抛 `LrcException(IoError)`；无 ID3 标签或无歌词帧返回 `None`。
+
+### `parseId3LyricsBytes`
+
+```cangjie
+public func parseId3LyricsBytes(data: Array<UInt8>): ?Id3Lyrics
+```
+
+从内存字节解析（适合已经读入文件或网络流的场景）。无标签/无歌词帧/文本解码失败返回 `None`。
+
+**支持范围**：syncsafe 标签/帧大小（v2.4）、扩展头跳过、文本编码 0=Latin-1 / 1=UTF-16 with BOM /
+2=UTF-16BE / 3=UTF-8。不做 unsynchronisation 还原（歌词帧中极罕见）。
+
+**歌词分派**：提取出的文本交给 `detectFormat`，按 LRC / SRT / WebVTT 选择解析器；无法识别时按纯文本
+（`LrcParser().parsePlain`，时间轴置 0）。CLI 对 `.mp3` 扩展名在格式探测之前先尝试 ID3 提取，
+避免 USLT 正文里的 `[mm:ss.xx]` 把二进制文件误判成 LRC。
+
+---
+
+## lrc4cj.plugin — 插件化注册表（v0.9.0 新增）
+
+把「格式 → 解析器 / 序列化器 / 扩展名」的硬编码分派改为可注册、可覆盖的注册表。
+内置实现在构造时自动注册，因此默认行为与直接调用各 `Parser` / `serializeXxx` 一致。
+所有读写由 `Mutex` 保护。
+
+### `ParserRegistry`
+
+```cangjie
+public class ParserRegistry {
+    public init()
+    public func register(format: LyricFormat, parser: DocumentParser<Lyrics>): Unit
+    public func registerExtension(ext: String, format: LyricFormat): Unit
+    public func parserFor(format: LyricFormat): ?DocumentParser<Lyrics>
+    public func formatForExtension(ext: String): ?LyricFormat
+    public func detectFormat(path: String): LyricFormat
+    public func parse(path: String): Lyrics
+}
+```
+
+- 构造时注册 6 种内置解析器（LRC / SRT / WebVTT / ASS / SMI / TTML）与 8 个扩展名映射；
+- `register` 按格式覆盖，`registerExtension` 按扩展名覆盖（大小写不敏感，可带前导点）；
+- `detectFormat(path)` 先按文件内容探测，失败时按扩展名兜底；
+- 未注册格式的 `parse` 抛 `LrcException(UnsupportedFormat)`。
+
+```cangjie
+import lrc4cj.plugin.*
+
+let registry = ParserRegistry()
+registry.register(LyricFormat.Lrc, MyCustomParser())   // 覆盖内置 LRC 解析器
+registry.registerExtension(".lrcx", LyricFormat.Lrc)   // 新增扩展名别名
+let lyrics = registry.parse("song.lrcx")
+```
+
+### `SerializerRegistry`
+
+```cangjie
+public class SerializerRegistry {
+    public init()
+    public func register(format: LyricFormat, serializer: (Lyrics) -> String): Unit
+    public func serializerFor(format: LyricFormat): ?(Lyrics) -> String
+    public func serialize(lyrics: Lyrics, format: LyricFormat): String
+}
+```
+
+- 构造时注册 LRC / SRT / WebVTT 序列化器；
+- `serialize` 对未注册格式（如 ASS / SMI / TTML）抛 `LrcException(UnsupportedFormat)`；
+- 序列化结果是字符串；如需按编码写盘，再用 `serializeBytes` 或 `encodeText`。
+
+### `LyricFormat.ToString`
+
+`LyricFormat` 现实现 `ToString`，返回 `LRC` / `SRT` / `WebVTT` / `ASS/SSA` / `SMI/SAMI` / `TTML/DFXP` / `Unknown`。
+
+---
+
+## lrc4cj.async — 异步解析（v0.9.0 新增）
+
+把同步解析器包装为 `spawn` + `Future<Lyrics>` 入口。仓颉 std.io 是同步 IO，
+但 M:N 线程模型下可把阻塞读取与解析放到独立仓颉线程，不阻塞调用方。
+
+### `parseAsync`
+
+```cangjie
+public func parseAsync(path: String): Future<Lyrics>
+```
+
+在独立线程中完成格式探测与解析（内部走 `ParserRegistry` 默认注册项）。
+
+### `parseTextAsync`
+
+```cangjie
+public func parseTextAsync(text: String, format: LyricFormat): Future<Lyrics>
+```
+
+异步解析文本；`format` 必须是具体格式，`Unknown` 会抛 `UnsupportedFormat`。
+
+### `parseBatchAsync` / `waitAll`
+
+```cangjie
+public func parseBatchAsync(paths: Array<String>): Array<Future<Lyrics>>
+public func waitAll(futures: Array<Future<Lyrics>>): Array<Lyrics>
+```
+
+并行启动多个解析任务，结果与输入顺序一致。`waitAll` 遇到任一任务异常会重新抛出，
+但其余任务仍继续运行。
+
+```cangjie
+import lrc4cj.async.*
+
+let futures = parseBatchAsync(["a.lrc", "b.srt"])
+let lyricsList = waitAll(futures)   // 阻塞等待，顺序与输入一致
+```
+
+> 注意：主线程退出会杀死未完成的仓颉线程，调用方必须 `get()` / `waitAll()` 等待；
+> 子线程异常在 `get()` 处重新抛出。超大文件集合请自行分批以控制并发数。
 
 ---
 

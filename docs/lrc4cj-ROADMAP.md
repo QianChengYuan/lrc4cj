@@ -3,7 +3,7 @@
 > 项目：lrc4cj —— 仓颉语言 LRC/SRT 歌词与字幕解析库
 > 基线：Cangjie SDK 1.1.0 LTS
 > 许可证：MulanPSL-2.0
-> 当前版本：v0.7.0（已发布中心仓 v0.1.0 / v0.2.0 / v0.3.0 / v0.4.0 / v0.5.0；v0.6.0 / v0.7.0 待发布）
+> 当前版本：v0.9.0（已发布中心仓 v0.1.0 ～ v0.7.0；v0.8.0 / v0.9.0 待发布）
 > 文档目标：明确改进方向、优先级、版本规划与验收标准
 
 ---
@@ -174,8 +174,8 @@
 | ✅ 导出格式 | JSON、CSV、纯文本 | P1 |
 | ✅ 流式解析 | 大文件逐行回调 | P1 |
 | ✅ ASS/SSA | 基础解析，保留样式标签 | P2 |
-| SMI / TTML | SMI（三星老格式）/ TTML（TTML2 标准）解析。**建议 v0.8.0** | P2 |
-| 音频元数据 ID3 | 读取 MP3 内嵌歌词（ID3v2 USLT 帧），写入暂不做。**建议 v0.8.0** | P2 |
+| ✅ SMI / TTML | v0.8.0 已完成：`SmiParser` / `TtmlParser`，解析-only | P2 |
+| ✅ 音频元数据 ID3 | v0.8.0 已完成：`lrc4cj.id3`，自实现无新依赖 | P2 |
 
 > **已移除**：KRC / QRC（见 2.4 非目标）
 
@@ -186,9 +186,8 @@
 | 统一错误类型 | 含位置信息（行、列、字节偏移） | **P0** |
 | ✅ Builder 模式 | LyricsBuilder / 流式 API | P1 |
 | 不可变 / 可变 Lyrics | 提供安全编辑接口（`LyricsEditor` 已部分覆盖，此处指 frozen/immutable 变体）。**建议 v0.5.0 评估** | P1 |
-| 插件化架构 | 解析器、序列化器、编码器抽象为接口注册；格式有限时 match 分发足够，增多后再引入。**建议 v0.9.0** | P2 |
-| FFI / C API | 导出 C 接口供其他语言调用；需设计 C ABI 映射。**建议 v0.9.0** | P2 |
-| 异步 IO | 异步读取文件或网络流；需评估仓颉 std.io 异步支持。**建议 v0.9.0** | P2 |
+| ✅ 插件化架构 | v0.9.0 完成：`lrc4cj.plugin` 注册表（解析器/序列化器/扩展名），编码器注册暂未做 | P2 |
+| ✅ 异步 IO | v0.9.0 已完成：`lrc4cj.async` 基于 `spawn` + `Future` | P2 |
 
 ### 3.4 性能与健壮性
 
@@ -283,18 +282,26 @@
 
 > 落点（v0.7.0，2026-11-28）：`lrc4cj.encoding.detectEncoding` / `decodeWithCharset`、`decodeText` 新增 `autoDetect` 命名参数；单测 208 → **237 例**（新增 `src/test/encoding_input_test.cj` 29 例）。本地 Windows / SDK 1.2.0 全绿，CLI 实测 UTF-16LE 文件读取正常。
 
-### v0.8.0 — 编码与格式扩展（P2 待完成）
+### v0.8.0 — 编码与格式扩展（P2 部分完成）
 
-- UTF-16LE/BE 解析与序列化 —— **输出侧已可用**（v0.6.0 的 `encodeText(..., charsetName: "utf-16le")`）；**输入侧**仍是「检测到 BOM 即抛 `EncodingError`」，待本版补解析
-- Big5 / Shift_JIS 编码扩展 —— 依赖已确认可行：`charset4cj` 1.0.5 的 `Charsets.forName` 已注册 `BIG5` / `BIG5_HKSCS` / `SHIFT_JIS`（及 EUC-JP / EUC-KR / ISO-2022-JP 等 40+ 种），v0.6.0 的输出编码就是走这条路，输入侧只需接 `newDecoder()`
-- SMI / TTML 格式解析
-- 音频元数据 ID3（读取 MP3 内嵌歌词）
+- ✅ UTF-16LE/BE 与 Big5 / Shift_JIS —— 输入侧 v0.7.0 已完成（`decodeWithCharset` / `detectEncoding`），输出侧 v0.6.0 已完成（`encodeText`）
+- ✅ SMI / TTML 格式解析 —— v0.8.0 完成：`SmiParser` / `TtmlParser`，`begin` 支持时钟/偏移/帧；`detectFormat` 与 CLI `--batch` 联动，解析-only
+- ✅ 音频元数据 ID3（读取 MP3 内嵌歌词）—— `lrc4cj.id3.parseId3Lyrics` / `parseId3LyricsBytes`，v2.2/2.3/2.4 USLT/ULT，CLI `.mp3` 自动提取，**未引入新依赖**
+- ⏳ 大文件优化（由 v0.7.0 顺延）—— 本版做了低风险部分：`normalizeLineEndings` 对 LF-only 输入零拷贝；内存池复用与 `ByteBuffer` 替代 `String` 暂缓（见下方评估）
 
-### v0.9.0 — 架构与互操作（P2 待完成）
+> 落点（v0.8.0，2026-11-28）：`lrc4cj.core.SmiParser` / `TtmlParser` / `LyricFormat.Smi` / `.Ttml`、`lrc4cj.id3`；单测 237 → **261 例**（`parser_smi_ttml_test.cj` 15 例 + `id3_test.cj` 9 例）。TTML `1500ms` 误判为 `1500m` 已修复。
 
-- FFI / C API（导出 C 接口供其他语言调用）
-- 异步 IO（异步读取文件或网络流）
-- 插件化架构（解析器/序列化器/编码器接口注册）
+> **大文件优化评估结论**：现有序列化器已用 `StringBuilder`，解析器逐行处理，`Lyrics` 构造一次排序并缓存时间戳数组；
+> 主要可优化点是 `normalizeLineEndings` 的两次全量 `replace`，已在本版以 LF-only 快路径消除。
+> 内存池复用 `LyricLine` 与 `ByteBuffer` 替代 `String` 属于架构级改动，收益需真实大文件基准数据支撑，暂不投入。
+
+### v0.9.0 — 架构与异步（P2 ✅ 已完成）
+
+- ✅ 插件化架构（解析器/序列化器注册 + 扩展名映射）—— `lrc4cj.plugin.ParserRegistry` / `SerializerRegistry`
+- ✅ 异步 IO —— `lrc4cj.async.parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll`（`spawn` + `Future`）
+
+> 落点（v0.9.0，2026-11-28）：单测 261 → **274 例**（`plugin_test.cj` 9 例 + `async_test.cj` 4 例）；
+> `LyricFormat` 实现 `ToString`；注册表读写由 `Mutex` 保护。
 
 ### v1.0.0 — 稳定版
 
@@ -370,11 +377,16 @@
 
 ### P2
 
-共 **9 项**（已完成 1 项，待完成 8 项）。
+共 **8 项**（已完成 7 项，待完成 1 项）。
 
 #### 已完成 ✅
 
 - [x] ASS/SSA 基础解析（v0.4.0，`AssParser` + `LyricFormat.Ass`）
+- [x] UTF-16LE/BE 与 Big5 / Shift_JIS（v0.6.0 输出侧 + v0.7.0 输入侧）
+- [x] SMI / TTML 基础解析（v0.8.0，`SmiParser` / `TtmlParser`）
+- [x] MP3 内嵌歌词读取（v0.8.0，`lrc4cj.id3`）
+- [x] 异步 IO（v0.9.0，`lrc4cj.async`）
+- [x] 插件化架构（v0.9.0，`lrc4cj.plugin`）
 
 #### 待完成（按主题分组）
 
@@ -389,16 +401,15 @@
 
 | 任务 | 说明 | 难度 | 依赖 |
 |---|---|---|---|
-| SMI / TTML | SMI（三星老格式）/ TTML（TTML2 字幕标准）解析；优先级低，用户量少 | M | 无 |
-| 音频元数据 ID3 | 读取 MP3 内嵌歌词（ID3v2 的 USLT/ULT 帧）；写入暂不做 | L | ID3 解析库（待选型） |
+| ✅ SMI / TTML | v0.8.0 完成：`SmiParser` / `TtmlParser`，TTML begin 支持时钟/偏移/帧；解析-only，CLI `--batch` 支持 | M | 无 |
+| ✅ 音频元数据 ID3 | v0.8.0 完成：自实现 ID3v2.2/2.3/2.4 USLT/ULT 帧读取，未引入新依赖；写入暂不做 | L | 无新依赖 |
 
-**架构与互操作（v0.9.0）**
+**架构与异步（v0.9.0）**
 
 | 任务 | 说明 | 难度 | 依赖 |
 |---|---|---|---|
-| FFI / C API | 导出 C 接口供其他语言调用；需设计 C ABI 映射（String→CString、Option→指针/NULL） | L | 仓颉 foreign 机制 |
-| 异步 IO | 异步读取文件或网络流；仓颉 spawn + Future 模型，需评估 std.io 异步支持 | L | std.async（待确认） |
-| 插件化架构 | 解析器、序列化器、编码器抽象为接口注册；当前格式有限时 match 分发足够，格式增多后再引入 | M | 无 |
+| ✅ 异步 IO | v0.9.0 完成：`lrc4cj.async`，`spawn` + `Future<Lyrics>` 包装同步解析；std.io 本身仍同步 | L | std.sync.Future（已有） |
+| ✅ 插件化架构 | v0.9.0 完成：`ParserRegistry` / `SerializerRegistry`，内置实现默认注册；编码器注册暂未做 | M | 无 |
 
 **平台扩展（v1.0.0+）**
 
@@ -560,7 +571,7 @@ Get-ChildItem *.lrc | ForEach-Object {
 }
 ```
 
-实现成本极低（约 10 行），建议优先于播放列表方案和 FFI 方案。
+实现成本极低（约 10 行），建议优先于播放列表方案。
 
 **⚠️ 编码依赖（前置条件）**
 

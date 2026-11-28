@@ -13,7 +13,7 @@ import lrc4cj.encoding.encodeText
 // 按 format 序列化 lyrics，再按 outputEncoding 编码为字节流。
 //
 // format: `LyricFormat.Lrc` / `.Srt` / `.WebVtt`；
-//         `.Ass`（当前只支持解析，不支持序列化）与 `.Unknown` 抛 LrcException(UnsupportedFormat)。
+//         `.Ass` / `.Smi` / `.Ttml`（当前只支持解析，不支持序列化）与 `.Unknown` 抛 LrcException(UnsupportedFormat)。
 // outputEncoding: 见 `encodeText`（"utf-8" / "gbk" / "gb18030" / "utf-16le" / "big5" / "shift_jis" …）。
 // defaultLastDurationMs: 末行结束时间的估算时长，仅 SRT / WebVTT 输出用到。
 //
@@ -28,6 +28,10 @@ public func serializeBytes(lyrics: Lyrics, format!: LyricFormat, outputEncoding!
         case LyricFormat.WebVtt => serializeWebVtt(lyrics, defaultLastDurationMs: defaultLastDurationMs)
         case LyricFormat.Ass => throw LrcException(
             ParseError.UnsupportedFormat("ASS/SSA 目前仅支持解析，不支持序列化", NoPosition))
+        case LyricFormat.Smi => throw LrcException(
+            ParseError.UnsupportedFormat("SMI/SAMI 目前仅支持解析，不支持序列化", NoPosition))
+        case LyricFormat.Ttml => throw LrcException(
+            ParseError.UnsupportedFormat("TTML/DFXP 目前仅支持解析，不支持序列化", NoPosition))
         case LyricFormat.Unknown => throw LrcException(
             ParseError.UnsupportedFormat("格式未知（Unknown），无法序列化", NoPosition))
     }

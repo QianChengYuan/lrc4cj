@@ -23,6 +23,7 @@ import lrc4cj.model.*
 import lrc4cj.encoding.decodeText
 import lrc4cj.encoding.decodeWithCharset
 import lrc4cj.encoding.encodeText
+import lrc4cj.id3.parseId3LyricsBytes
 
 main(args: Array<String>) {
     var path = ""
@@ -233,13 +234,21 @@ main(args: Array<String>) {
 // inputEncoding 为空时沿用解析器默认（UTF-8 校验 + GBK 回落）与路径入口的文件名兜底元数据；
 // 指定时先按名称（或 auto 自动检测）解码，再走 parseText 入口并传入 fileName 保持元数据对称。
 func parseInputBytes(bytes: Array<UInt8>, path: String, inputEncoding: String, plain: Bool): Lyrics {
-    let format = detectFormat(bytes)
     let fileName = Path(path).fileName
+    // MP3 内嵌歌词必须先于格式探测：USLT 正文里的 [mm:ss.xx] 会让二进制文件被误判成 LRC。
+    if (Path(path).extensionName.toLower() == "mp3") {
+        if (let Some(tagged) <- parseId3LyricsBytes(bytes)) {
+            return tagged.lyrics
+        }
+    }
+    let format = detectFormat(bytes)
     if (inputEncoding.isEmpty()) {
         return match (format) {
             case LyricFormat.Srt => SrtParser().parse(path)
             case LyricFormat.WebVtt => WebVttParser().parse(path)
             case LyricFormat.Ass => AssParser().parse(path)
+            case LyricFormat.Smi => SmiParser().parse(path)
+            case LyricFormat.Ttml => TtmlParser().parse(path)
             case _ =>
                 if (plain) {
                     LrcParser().parsePlain(decodeText(bytes, fallbackGbk: true), fileName: fileName)
@@ -257,6 +266,8 @@ func parseInputBytes(bytes: Array<UInt8>, path: String, inputEncoding: String, p
         case LyricFormat.Srt => SrtParser().parseText(text, fileName: fileName)
         case LyricFormat.WebVtt => WebVttParser().parseText(text, fileName: fileName)
         case LyricFormat.Ass => AssParser().parseText(text, fileName: fileName)
+        case LyricFormat.Smi => SmiParser().parseText(text, fileName: fileName)
+        case LyricFormat.Ttml => TtmlParser().parseText(text, fileName: fileName)
         case _ =>
             if (plain) {
                 LrcParser().parsePlain(text, fileName: fileName)
@@ -282,7 +293,8 @@ func batchConvert(srcDir: String, dstDir: String, format: String, encoding: Stri
     // 递归遍历源目录
     Directory.walk(srcPath, { fi: FileInfo =>
         let ext = fi.path.extensionName.toLower()
-        if (ext == "lrc" || ext == "srt" || ext == "vtt" || ext == "ass" || ext == "ssa") {
+        if (ext == "lrc" || ext == "srt" || ext == "vtt" || ext == "ass" || ext == "ssa" ||
+            ext == "smi" || ext == "ttml" || ext == "dfxp" || ext == "mp3") {
             // 解析文件
             try {
                 let bytes = File.readFrom(fi.path)

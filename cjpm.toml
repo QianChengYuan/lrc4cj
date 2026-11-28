@@ -1,8 +1,8 @@
 [package]
   cjc-version = "1.1.0"
   name = "lrc4cj"
-  version = "0.7.0"
-  description = "LRC/SRT/WebVTT/ASS 歌词与字幕解析与编辑库，支持逐字定位、播放器同步、双语配对、批量转换、JSON/CSV 导出、Builder 模式、流式解析、自动编码检测（仓颉语言）"
+  version = "0.9.0"
+  description = "LRC/SRT/WebVTT/ASS/SMI/TTML 歌词与字幕解析与编辑库，支持逐字定位、播放器同步、双语配对、批量转换、JSON/CSV 导出、Builder 模式、流式解析、自动编码检测、插件化注册表、异步解析（仓颉语言）"
   # 动态库形态：生成 .dll/.so 供其他工程链接使用。
   # 所有公共 API 位于子包（model / encoding / core / sync）。
   output-type = "dynamic"
@@ -16,7 +16,7 @@
   license = ["MulanPSL-2.0"]
   tag = ["lrc", "srt", "webvtt", "lyrics", "subtitle"]
   include = ["src", "testcase", "docs", "examples", "LICENSE"]
-  exclude = ["*.bak", "*.cjo", "*.dll", "*.so", "*.dylib"]
+  exclude = ["*.bak", "*.cjo", "*.dll", "*.so", "*.dylib","_probe"]
 
 # 测试代码布局：src/test/ 扁平结构，包名 lrc4cj.test。
 # cjpm test 会自动发现 *_test.cj 文件并运行。

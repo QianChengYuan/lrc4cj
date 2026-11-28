@@ -59,7 +59,7 @@ cjpm build          # 重新构建
 
 ## 二、运行单元测试
 
-测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **237 个测试用例**：
+测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **274 个测试用例**：
 
 | 测试文件 | 用例数 | 覆盖内容 |
 |---|---|---|
@@ -80,6 +80,10 @@ cjpm build          # 重新构建
 | `encoding_test.cj` | 10 | GBK 解码、BOM 嗅探、UTF-16 报错、fallbackGbk 参数 |
 | `encoding_output_test.cj` | 20 | 输出编码、字节级序列化、SRT 样式保留（v0.6.0 新增） |
 | `encoding_input_test.cj` | 29 | 自动编码检测、UTF-16LE/BE（含无 BOM）、Big5/Shift_JIS 输入、autoDetect 联动（v0.7.0 新增） |
+| `parser_smi_ttml_test.cj` | 15 | SMI/TTML 格式探测、时钟/偏移/帧时间、标记剥离、序列化拒绝（v0.8.0 新增） |
+| `id3_test.cj` | 9 | ID3v2.2/2.3/2.4 USLT/ULT、四种文本编码、无标签容错（v0.8.0 新增） |
+| `plugin_test.cj` | 9 | 解析器/序列化器注册与覆盖、扩展名映射、ToString（v0.9.0 新增） |
+| `async_test.cj` | 4 | 异步文件/文本解析、批量并行与顺序保持（v0.9.0 新增） |
 | `filename_test.cj` | 29 | 文件名兜底：parseFileName 切分、stripTrackNumber 剥离、bestTitle/bestArtist 懒推断 |
 | `fixture_test.cj` | 11 | 真实样本端到端：UTF-8/GBK/BOM/CRLF/乱序/脏数据/SRT |
 
@@ -88,7 +92,7 @@ cjpm build          # 重新构建
 cjpm test
 ```
 
-预期输出包含 `success`，表示全部 237 例通过。
+预期输出包含 `success`，表示全部 274 例通过。
 
 ### 测试素材
 
@@ -107,7 +111,7 @@ cjpm test
 
 CLI 演示程序位于 `examples/cli/`，以 `output-type = "executable"` 构建，链接 `lrc4cj` 动态库。
 
-`examples/` 是一个 `[workspace]`（`examples/cjpm.toml`，成员 `api` + `cli`，共用 `target/`），其中两个示例都用**路径依赖** `lrc4cj = { path = "../.." }` 指向本仓库源码，因此示例始终跟随工作区里的最新代码一起构建。若想改为验证中心仓的发布版本，把该行换成 `lrc4cj = "0.7.0"` 即可（v0.5.0 及更早的提交曾长期使用这种写法，两种方式都支持）。
+`examples/` 是一个 `[workspace]`（`examples/cjpm.toml`，成员 `api` + `cli`，共用 `target/`），其中两个示例都用**路径依赖** `lrc4cj = { path = "../.." }` 指向本仓库源码，因此示例始终跟随工作区里的最新代码一起构建。若想改为验证中心仓的发布版本，把该行换成 `lrc4cj = "0.9.0"` 即可（v0.5.0 及更早的提交曾长期使用这种写法，两种方式都支持）。
 
 ### 构建
 
@@ -170,6 +174,9 @@ cjpm run --run-args "--help"
 >
 > `--input-encoding` 只在**读盘**路径（单文件 / `--batch`）生效；`--stdin` 传入的已是文本，不受影响。
 > 已知编码直接传名称（如 `--input-encoding utf-16le`）最可靠；`auto` 用启发式，平局优先 GB18030。
+>
+> `.mp3` 文件在格式探测之前先尝试 ID3v2 USLT/ULT 内嵌歌词提取（v0.8.0），无需 `--input-encoding`；
+> `--batch` 扫描也已纳入 `.mp3`。
 
 ```bash
 # 读取 UTF-16LE 文件（Windows 记事本另存为）并转 SRT

@@ -11,6 +11,8 @@ func exampleDetect(): Unit {
         case LyricFormat.Srt => println("SRT 格式")
         case LyricFormat.WebVtt => println("WebVTT 格式")
         case LyricFormat.Ass => println("ASS/SSA 格式")
+        case LyricFormat.Smi => println("SMI/SAMI 格式")
+        case LyricFormat.Ttml => println("TTML/DFXP 格式")
         case LyricFormat.Unknown => println("未知格式")
     }
 }
