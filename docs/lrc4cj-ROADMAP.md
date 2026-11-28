@@ -3,7 +3,7 @@
 > 项目：lrc4cj —— 仓颉语言 LRC/SRT 歌词与字幕解析库
 > 基线：Cangjie SDK 1.1.0 LTS
 > 许可证：MulanPSL-2.0
-> 当前版本：v0.5.0（已发布中心仓 v0.1.0 / v0.2.0 / v0.3.0 / v0.4.0 / v0.5.0）
+> 当前版本：v0.7.0（已发布中心仓 v0.1.0 / v0.2.0 / v0.3.0 / v0.4.0 / v0.5.0；v0.6.0 / v0.7.0 待发布）
 > 文档目标：明确改进方向、优先级、版本规划与验收标准
 
 ---
@@ -95,10 +95,15 @@
 | Builder 模式（LyricsBuilder） | ✅ v0.3.0 完成 |
 | 流式解析（LRC / SRT / WebVTT） | ✅ v0.3.0 完成 |
 | 单元测试 188 个全绿 | ✅ v0.4.0 完成 |
+| 输出编码与字节级序列化 | ✅ v0.6.0 完成 |
+| 自动编码检测与 UTF-16/Big5/Shift_JIS 输入 | ✅ v0.7.0 完成 |
+| 多平台 CI（Linux 托管 + Windows 自托管） | ✅ v0.7.0 完成 |
+| 单元测试 237 个全绿 | ✅ v0.7.0 完成 |
 
 ### 1.3 主要短板
 
-- **编码支持有限**：仅 UTF-8，GBK / GB18030 / UTF-16 直接报错
+- ~~**编码支持有限**：仅 UTF-8，GBK / GB18030 / UTF-16 直接报错~~ ✅ v0.7.0 已解除：UTF-16 / Big5 / Shift_JIS 输入与自动检测均已落地
+- **大文件内存优化**：流式解析已有，但内存池复用与 `ByteBuffer` 仍未做（v0.8.0 评估）
 - **元数据获取不完整**：真实 LRC 普遍缺少元数据标签，信息在文件名里，当前无法提取
 - **字幕格式单一**：仅 LRC / SRT，缺 WebVTT、ASS/SSA
 - **错误信息粗糙**：缺少行号、字节偏移、转码指引
@@ -152,10 +157,10 @@
 | 集成 charset4cj | 支持 GBK / GB18030（GB18030 为 GBK 超集，实现其一即可覆盖）。**已确认 MulanPSL-2.0，许可证无阻塞** | **P0** |
 | 错误信息增强 | 报错含行号、字节偏移、疑似编码、转码示例 | **P0** |
 | 编码测试集 | 覆盖 UTF-8 / GBK / BOM / 混合编码边界样本 | **P0** |
-| 自动编码检测 | 候选依赖 `chardet4cj`；v0.2.0 先用 BOM + UTF-8 校验 + GBK 回落，误判多再引入。**建议 v0.6.0** | P1 |
-| 输出编码指定 | 序列化时新增 `outputEncoding!` 参数，支持 GBK/GB18030 输出。**建议 v0.6.0** | P1 |
-| UTF-16LE/BE | 解析与序列化；真实 LRC 极罕见，主要见于 Windows 记事本另存为。**建议 v0.8.0** | P2 |
-| Big5 / Shift_JIS | 繁体中文 / 日文编码扩展。**建议 v0.8.0** | P2 |
+| ✅ 自动编码检测 | v0.7.0 落地：BOM + UTF-8 校验 + UTF-16 NUL 特征 + 替换符统计打分；未引入 `chardet4cj`，误判样本积累后再评估 | P1 |
+| ✅ 输出编码指定 | v0.6.0 落地：`encodeText` / `serializeBytes` / CLI `--encoding`，直通 charset4cj 注册表 | P1 |
+| ✅ UTF-16LE/BE | 输入侧 v0.7.0 完成（`decodeWithCharset`），输出侧 v0.6.0 完成（`encodeText`）；解析器路径入口直接接受 UTF-16 字节仍待评估 | P2 |
+| ✅ Big5 / Shift_JIS | 输入/输出两侧分别于 v0.7.0 / v0.6.0 完成，charset4cj 1.0.5 已注册 | P2 |
 
 ### 3.2 格式与功能拓展
 
@@ -259,18 +264,24 @@
 - ✅ 英文文档与贡献指南（README.en.md / CONTRIBUTING.md）
 - ✅ `output-type` 评估（结论：维持 dynamic）
 
-### v0.6.0 — 格式增强与编码（P1，2026-10-16 大部分完成）
+### v0.6.0 — 格式增强与编码（P1 ✅ 已完成）
 
 - ✅ SRT 样式保留（`<b>`/`<i>`/`<u>`/`<font>` 原样保留，不渲染）—— 实测**解析与序列化两侧本就原样保留**，本版补的是回归测试 `SrtStylePreservationTests`（解析保留 / 序列化保留 / 二次往返稳定）
 - ✅ 输出编码指定 —— 实现为 `encodeText(text, charsetName!)` + `serializeBytes(lyrics, format!, outputEncoding!)`，可选任意 charset4cj 编码（不止 gbk/gb18030）；CLI 同步新增 `--encoding`
-- ⏳ 自动编码检测（chardet4cj 或统计法，视误判率决定是否引入）—— **仍未做**，本版只依赖既有 BOM + UTF-8 校验 + GBK/GB18030 回落
+- ✅ 自动编码检测 —— v0.7.0 以 BOM + UTF-8 校验 + UTF-16 NUL 特征 + 替换符统计打分落地（未引入 chardet4cj，避免新依赖）
 
 > 落点（v0.6.0，2026-10-16）：`lrc4cj.encoding.encodeText`、`lrc4cj.core.serializeBytes`、CLI `--encoding <名称>`；单测 188 → **208 例**（新增 `src/test/encoding_output_test.cj`，含 GBK 字节锚定 `D6 D0 CE C4`、UTF-16LE 字节锚定 `41 00 2D 4E`、Big5/Shift_JIS 回读、未知编码名与 ASS 序列化的报错路径）。
 
-### v0.7.0 — 性能与生态（P1 待完成）
+### v0.7.0 — 编码输入与生态（P1 ✅ 已完成，2026-11-28）
 
-- 大文件优化（内存池复用、ByteBuffer 替代 String 拼接）
-- 多平台 CI（Windows + Linux 双矩阵）
+- ✅ 自动编码检测：`DetectedEncoding` / `detectEncoding` / `detectedEncodingName`，统计打分平局优先 GB18030（未引入 chardet4cj）
+- ✅ 输入侧通用解码：`decodeWithCharset`，UTF-16LE/BE（自动剥 BOM）、Big5、Shift_JIS、GBK 等 charset4cj 注册编码
+- ✅ `decodeText(data, autoDetect: true)`：默认 false，严格模式行为与 v0.6.0 完全一致
+- ✅ CLI `--input-encoding <名称|auto>`：单文件与 `--batch` 均支持；`detectFormat` 联动支持新编码
+- ✅ 多平台 CI：`.gitcode/workflows/ci.yml`（Linux 托管池 + Windows 自托管 Runner，Runner 需预装 Cangjie SDK）
+- ⏳ 大文件优化（内存池复用、ByteBuffer 替代 String 拼接）—— 移至 v0.8.0 评估，流式解析已覆盖主要场景
+
+> 落点（v0.7.0，2026-11-28）：`lrc4cj.encoding.detectEncoding` / `decodeWithCharset`、`decodeText` 新增 `autoDetect` 命名参数；单测 208 → **237 例**（新增 `src/test/encoding_input_test.cj` 29 例）。本地 Windows / SDK 1.2.0 全绿，CLI 实测 UTF-16LE 文件读取正常。
 
 ### v0.8.0 — 编码与格式扩展（P2 待完成）
 
@@ -345,14 +356,15 @@
 |---|---|---|---|
 | ✅ SRT 样式保留 | **已确认并回归锁定（v0.6.0）**：SRT 的 `<b>`/`<i>`/`<u>`/`<font>` 标签原样保留到 `text`（与 ASS 样式标签策略一致），不渲染。解析侧 `parser_srt.cj` 本就按原文追加，本版补 `SrtStylePreservationTests` 固定行为 | S | 无 |
 | ✅ 输出编码指定 | **已落地（v0.6.0）**：`encodeText(text, charsetName!)` + `serializeBytes(lyrics, format!, outputEncoding!)`，编码名直通 charset4cj 注册表（gbk/gb18030/utf-16le/big5/shift_jis…）；CLI 新增 `--encoding`。实现比原计划更宽——不只 gbk/gb18030 | S | charset4cj（已有） |
-| 自动编码检测 | 引入 `chardet4cj` 或自实现 BOM + 统计法检测；当前 BOM + UTF-8 校验 + GBK 回落已覆盖多数场景，误判多再引入 | M | chardet4cj（待评估） |
+| ✅ 自动编码检测 | **已落地（v0.7.0）**：BOM + UTF-8 校验 + UTF-16 NUL 特征 + 替换符统计打分，未引入 chardet4cj（避免新依赖）；平局优先 GB18030，显式 `decodeWithCharset` 可作兜底 | M | 无新依赖 |
 
-**v0.7.0 — 性能与生态**
+**v0.7.0 — 编码输入与生态 ✅ 已完成**
 
 | 任务 | 说明 | 难度 | 依赖 |
 |---|---|---|---|
-| 大文件优化 | 流式解析已有（v0.3.0），此处指内存池复用 `LyricLine` 缓冲、`ByteBuffer` 替代 `String` 中间拼接 | L | 流式解析（已完成） |
-| 多平台 CI | GitCode CI 配置 Windows + Linux 双矩阵自动构建+测试；macOS 待仓颉支持成熟 | M | GitCode CI |
+| ✅ 输入侧编码扩展 | `decodeWithCharset` 支持 UTF-16LE/BE（自动剥 BOM）、Big5、Shift_JIS、GBK 等；`decodeText(autoDetect: true)` 与 CLI `--input-encoding` 联动 | M | charset4cj（已有） |
+| ✅ 多平台 CI | `.gitcode/workflows/ci.yml`：Linux 托管池 + Windows 自托管 Runner；macOS 待仓颉支持成熟 | M | GitCode CI |
+| ⏳ 大文件优化 | 流式解析已有（v0.3.0），此处指内存池复用 `LyricLine` 缓冲、`ByteBuffer` 替代 `String` 中间拼接 —— 移至 v0.8.0 评估 | L | 流式解析（已完成） |
 
 > **难度说明**：S = 数十行/半天内，M = 数百行/1-2 天，L = 需架构调整/3+ 天
 
@@ -370,8 +382,8 @@
 
 | 任务 | 说明 | 难度 | 依赖 |
 |---|---|---|---|
-| UTF-16LE/BE | 解析与序列化；真实 LRC 极罕见，主要见于 Windows 记事本另存为 UTF-16 的场景 | M | charset4cj（已有，需确认 UTF-16 支持） |
-| Big5 / Shift_JIS | 繁体中文 / 日文编码扩展；需 charset4cj 或其他编码库支持 | M | charset4cj 或新依赖 |
+| ✅ UTF-16LE/BE | 输入侧 v0.7.0 完成（`decodeWithCharset` 自动剥 BOM + 无 BOM NUL 启发式）；输出侧 v0.6.0 已可用（`encodeText`）。仍缺：解析器路径入口直接接受 UTF-16 文件字节（当前需先 `decodeText(autoDetect: true)` 再 `parseText`） | M | charset4cj（已有） |
+| ✅ Big5 / Shift_JIS | 输入侧 v0.7.0 完成（`decodeWithCharset` + 自动检测统计打分）；输出侧 v0.6.0 已可用。charset4cj 1.0.5 已注册 BIG5 / SHIFT_JIS，无需新依赖 | M | charset4cj（已有） |
 
 **格式扩展（v0.8.0）**
 

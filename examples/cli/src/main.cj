@@ -8,6 +8,8 @@
 //
 // 输出编码（v0.6.0）：--encoding <名称>，写盘时生效，如 gbk / gb18030 / utf-16le。
 // 默认 utf-8。不写盘（打印到终端）时不受影响。
+// 输入编码（v0.7.0）：--input-encoding <名称|auto>，读盘时生效；auto 走自动检测。
+// 默认不指定，沿用解析器原有的 UTF-8 校验 + GBK 回落行为。
 package lrc4cjcli
 
 import std.fs.*
@@ -19,6 +21,7 @@ import std.unicode.*
 import lrc4cj.core.*
 import lrc4cj.model.*
 import lrc4cj.encoding.decodeText
+import lrc4cj.encoding.decodeWithCharset
 import lrc4cj.encoding.encodeText
 
 main(args: Array<String>) {
@@ -35,6 +38,8 @@ main(args: Array<String>) {
     var outputFormat = "" // lrc/srt/vtt/json/csv/txt
     // v0.6.0 新增：输出编码（写盘时生效）
     var outputEncoding = "utf-8"
+    // v0.7.0 新增：输入编码（读盘时生效），空串表示沿用解析器默认行为
+    var inputEncoding = ""
     var i = 0
     while (i < args.size) {
         if (args[i] == "--path-env") {
@@ -111,6 +116,15 @@ main(args: Array<String>) {
                 eprintln("--encoding 需要一个编码名参数（如 gbk / gb18030 / utf-16le）")
                 exit(1)
             }
+        } else if (args[i] == "--input-encoding") {
+            // --input-encoding <名称|auto>：输入编码，仅读盘路径生效
+            if (i + 1 < args.size) {
+                inputEncoding = args[i + 1]
+                i += 2
+            } else {
+                eprintln("--input-encoding 需要一个编码名参数（如 auto / utf-16le / big5 / shift_jis）")
+                exit(1)
+            }
         } else if (args[i] == "--stdin") {
             fromStdin = true
             i += 1
@@ -151,7 +165,7 @@ main(args: Array<String>) {
                 exit(1)
             }
         }
-        batchConvert(batchDir, outputDir, outputFormat, outputEncoding)
+        batchConvert(batchDir, outputDir, outputFormat, outputEncoding, inputEncoding)
         return
     }
     // 单文件模式
@@ -176,17 +190,7 @@ main(args: Array<String>) {
             }
         } else {
             let bytes = File.readFrom(Path(path))
-            let format = detectFormat(bytes)
-            match (format) {
-                case LyricFormat.Srt => SrtParser().parse(path)
-                case LyricFormat.Ass => AssParser().parse(path)
-                case _ =>
-                    if (plain) {
-                        LrcParser().parsePlain(decodeText(bytes, fallbackGbk: true))
-                    } else {
-                        LrcParser().parse(path)
-                    }
-            }
+            parseInputBytes(bytes, path, inputEncoding, plain)
         }
         // 输出
         if (!outputDir.isEmpty()) {
@@ -225,8 +229,45 @@ main(args: Array<String>) {
     }
 }
 
+// 按 --input-encoding 解码并解析文件字节。
+// inputEncoding 为空时沿用解析器默认（UTF-8 校验 + GBK 回落）与路径入口的文件名兜底元数据；
+// 指定时先按名称（或 auto 自动检测）解码，再走 parseText 入口并传入 fileName 保持元数据对称。
+func parseInputBytes(bytes: Array<UInt8>, path: String, inputEncoding: String, plain: Bool): Lyrics {
+    let format = detectFormat(bytes)
+    let fileName = Path(path).fileName
+    if (inputEncoding.isEmpty()) {
+        return match (format) {
+            case LyricFormat.Srt => SrtParser().parse(path)
+            case LyricFormat.WebVtt => WebVttParser().parse(path)
+            case LyricFormat.Ass => AssParser().parse(path)
+            case _ =>
+                if (plain) {
+                    LrcParser().parsePlain(decodeText(bytes, fallbackGbk: true), fileName: fileName)
+                } else {
+                    LrcParser().parse(path)
+                }
+        }
+    }
+    let text = if (inputEncoding.toLower() == "auto") {
+        decodeText(bytes, autoDetect: true)
+    } else {
+        decodeWithCharset(bytes, charsetName: inputEncoding)
+    }
+    return match (format) {
+        case LyricFormat.Srt => SrtParser().parseText(text, fileName: fileName)
+        case LyricFormat.WebVtt => WebVttParser().parseText(text, fileName: fileName)
+        case LyricFormat.Ass => AssParser().parseText(text, fileName: fileName)
+        case _ =>
+            if (plain) {
+                LrcParser().parsePlain(text, fileName: fileName)
+            } else {
+                LrcParser().parseText(text, fileName: fileName)
+            }
+    }
+}
+
 // 批量转换：递归扫描源目录中的歌词/字幕文件，转换为目标格式输出到目标目录。
-func batchConvert(srcDir: String, dstDir: String, format: String, encoding: String): Unit {
+func batchConvert(srcDir: String, dstDir: String, format: String, encoding: String, inputEncoding: String): Unit {
     let srcPath = Path(srcDir)
     let dstPath = Path(dstDir)
     if (!exists(srcPath)) {
@@ -245,13 +286,7 @@ func batchConvert(srcDir: String, dstDir: String, format: String, encoding: Stri
             // 解析文件
             try {
                 let bytes = File.readFrom(fi.path)
-                let fmt = detectFormat(bytes)
-                let lyrics = match (fmt) {
-                    case LyricFormat.Srt => SrtParser().parse(fi.path.toString())
-                    case LyricFormat.WebVtt => WebVttParser().parse(fi.path.toString())
-                    case LyricFormat.Ass => AssParser().parse(fi.path.toString())
-                    case _ => LrcParser().parse(fi.path.toString())
-                }
+                let lyrics = parseInputBytes(bytes, fi.path.toString(), inputEncoding, false)
                 // 构造输出路径：保持文件名，更换扩展名
                 let outName = fi.path.fileNameWithoutExtension + "." + format
                 let outPath = dstPath.join(outName)
@@ -385,6 +420,7 @@ func printUsage(): Unit {
     println("  --output-dir <目录>:  输出到指定目录")
     println("  --format <格式>:      指定输出格式 (lrc/srt/vtt/json/csv/txt)")
     println("  --encoding <名称>:    输出编码 (utf-8/gbk/gb18030/utf-16le/big5/shift_jis)，写盘时生效")
+    println("  --input-encoding <名称|auto>: 输入编码，读盘时生效；auto 自动检测 (UTF-16/Big5/Shift_JIS 等)")
     println("")
     println("示例:")
     println("  lrc4cjcli song.lrc --srt              # LRC 转 SRT，输出到 stdout")

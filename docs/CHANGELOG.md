@@ -14,6 +14,60 @@
 
 暂无。
 
+## [0.7.0] - 2026-11-28
+
+### Added
+
+- **自动编码检测**（`lrc4cj.encoding`）：`DetectedEncoding` 枚举、`detectEncoding(data)`、`detectedEncodingName(e)`。
+  判定顺序：BOM → 无 BOM UTF-16（NUL 占比 ≥20% + 端序）→ UTF-8 校验 → GB18030/Big5/Shift_JIS 替换符统计打分。
+  统计打分为启发式，平局优先 GB18030；如需确定结果请用 `decodeWithCharset` 显式指定。
+- **通用输入解码**（`lrc4cj.encoding`）：`decodeWithCharset(data, charsetName!)` —— `encodeText` 的输入侧对称出口。
+  编码名大小写不敏感，直通 charset4cj 注册表（UTF-16LE/BE、Big5、Shift_JIS、GBK 等）；
+  对 UTF-8 / UTF-16 的 BOM 按目标编码自动剥离（charset4cj 的 decoder 自身不处理 BOM）。
+- **`decodeText(data, fallbackGbk!, autoDetect!)`**：新增 `autoDetect` 命名参数，默认 `false`。
+  `true` 时 UTF-16 BOM、无 BOM UTF-16、Big5/Shift_JIS 等均可解码；`autoDetect` 优先于 `fallbackGbk`。
+- **CLI `--input-encoding <名称|auto>`**：单文件与 `--batch` 批量模式在读盘时按指定编码（或自动检测）解码。
+  未指定时行为与 v0.6.0 完全一致。`detectFormat` 同步支持新编码文件的格式探测。
+- **GitCode CI**：`.gitcode/workflows/ci.yml`，Linux 托管资源池 + Windows 自托管 Runner 双矩阵
+  （Runner 需预装 Cangjie SDK 1.1.0 LTS 并把 `cjc`/`cjpm` 加入 PATH）。
+
+### Changed
+
+- `cjpm.toml` 版本号 `0.6.0` → `0.7.0`，description 补充「自动编码检测」。
+- `detectFormat` 的探测路径在严格解码失败（或解出文本含 NUL）后回落到自动检测，
+  仅影响此前无法探测的 UTF-16/Big5/Shift_JIS 文件，原有 UTF-8/GBK 行为不变。
+- `LyricFormat` 与 `DetectedEncoding` 改为手写 `Equatable`（成员 `operator func ==`），移除 `@Derive[Equatable]` 宏依赖。
+  原因：部分 IDE 语言服务器无法展开 Derive 宏，会把所有引用该枚举的位置误报为「类型未声明 / 语法错误」；
+  编译器侧两种方式均可通过，改用手写实现后 IDE 诊断与编译结果一致。
+
+### 无 Breaking Change（源码兼容）
+
+- `decodeText` 新增参数带默认值，既有调用无需修改；严格模式（默认）遇 UTF-16 BOM 仍抛 `EncodingError`。
+- `encodeText` / `serializeBytes` / 各解析器与序列化器签名与行为均未改动。
+
+### 测试与质量
+
+- 单元测试 **208 → 237 例**，新增 `encoding_input_test.cj`（29 例）：
+  编码检测 9 例、通用解码 11 例、自动检测联动 10 例（含 CLI 端到端等价的 UTF-16 解析路径）。
+- 本地验证：Windows / Cangjie SDK 1.2.0，`cjpm test` 237/237 通过；CLI 实测读取 UTF-16LE LRC 正常。
+
+### 迁移说明
+
+**无 breaking change。** 需要新能力时按需打开：
+
+```cj
+// 旧：UTF-16 文件直接报错
+let text = decodeText(bytes, fallbackGbk: true)
+
+// 新：自动检测（UTF-8 / GBK / UTF-16 / Big5 / Shift_JIS）
+let text = decodeText(bytes, autoDetect: true)
+
+// 已知编码时显式指定，避免启发式误判
+let text = decodeWithCharset(bytes, charsetName: "utf-16le")
+```
+
+CLI 示例：`lrc4cjcli song.lrc --input-encoding auto --srt`。
+
 ## [0.6.0] - 2026-10-16
 
 ### Added
@@ -322,6 +376,8 @@ try {
 | 0.3.0 | 138 | WebVTT、编辑 API、导出、Builder、流式解析、stripTrackNumber |
 | 0.4.0 | 188 | 逐字定位、播放器同步器、双语配对、ASS 解析、模糊测试 |
 | 0.5.0 | 188 | CLI 批量转换、英文文档、贡献指南、覆盖率报告、output-type 评估 |
+| 0.6.0 | 208 | 输出编码指定、字节级序列化、CLI `--encoding` |
+| 0.7.0 | 237 | 自动编码检测、UTF-16/Big5/Shift_JIS 输入、CLI `--input-encoding`、多平台 CI |
 
 ---
 

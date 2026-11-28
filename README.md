@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.6.0**（中心仓最新为 0.5.0，v0.6.0 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.7.0**（中心仓最新为 0.5.0，v0.6.0/v0.7.0 待发布）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -32,6 +32,8 @@
 - **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
 - **ASS/SSA 基础解析**：`AssParser` 解析 ASS/SSA 字幕，保留样式标签
 - **CLI 批量转换**（v0.5.0）：`--batch <目录> --output-dir <目录> --format <lrc|srt|vtt|json|csv|txt>` 递归扫描批量转换
+- **自动编码检测**（v0.7.0）：`detectEncoding` / `decodeText(data, autoDetect: true)`，BOM + UTF-8 校验 + UTF-16 NUL 特征 + 统计打分
+- **输入编码扩展**（v0.7.0）：`decodeWithCharset` 支持 UTF-16LE/BE（自动剥 BOM）、Big5、Shift_JIS、GBK 等 charset4cj 注册编码；CLI `--input-encoding <名称|auto>`
 
 ## 快速开始
 
@@ -42,7 +44,7 @@
 
 # 方式一：中心仓依赖（推荐）
 [dependencies]
-  lrc4cj = "0.5.0"
+  lrc4cj = "0.7.0"
 
 # 方式二：本地路径依赖（开发期）
 [dependencies]
@@ -91,7 +93,12 @@ main() {
 | UTF-8（无 BOM） | ✅ | 默认 |
 | UTF-8（带 BOM） | ✅ | 自动剥离 |
 | GBK / GB18030 | ✅ | UTF-8 校验失败自动回落（`fallbackGbk: true`），集成 charset4cj |
-| UTF-16LE / UTF-16BE | ❌ | 检测到 BOM 即报 `EncodingError`，请先转码 |
+| UTF-16LE / UTF-16BE | ✅（v0.7.0） | 带 BOM 直接识别；无 BOM 按 NUL 占比启发式；`decodeWithCharset` 自动剥 BOM |
+| Big5 / Shift_JIS | ✅（v0.7.0） | `decodeWithCharset` 或 `autoDetect` 统计打分；显式指定最可靠 |
+| 其他 charset4cj 编码 | ✅（v0.7.0） | `decodeWithCharset(data, charsetName: ...)` 直通注册名 |
+
+严格模式（`decodeText` 默认）对 UTF-16 BOM 仍报错，保持 v0.6.0 行为；需新能力时传 `autoDetect: true`。
+统计打分为启发式，平局时优先 GB18030；结果不符请用 `decodeWithCharset` 显式指定。
 
 以上是**输入**侧。**输出**侧（v0.6.0）由 `encodeText` / `serializeBytes` / CLI `--encoding` 指定，可选任意 charset4cj 编码：
 
@@ -107,7 +114,7 @@ main() {
 | 包 | 关键导出 |
 |---|---|
 | `lrc4cj.model` | `LyricWord` `LyricLine` `LyricMeta` `Lyrics` `ParseError` `LrcException` `ErrorPosition` `FileNameOrder` `FileNameGuess` `parseFileName` `NoPosition` |
-| `lrc4cj.encoding` | `BomKind` `detectBom` `decodeText` `decodeGbk` `encodeText` |
+| `lrc4cj.encoding` | `BomKind` `detectBom` `decodeText` `decodeGbk` `decodeWithCharset` `DetectedEncoding` `detectEncoding` `detectedEncodingName` `encodeText` |
 | `lrc4cj.core` | `parseTimestamp` `parseSrtTime` `formatLrcTime` `formatSrtTime` `detectFormat` `LyricFormat` `LrcParser` `SrtParser` `serializeLrc` `serializeSrt` `serializeBytes` `lrcToSrt` `srtToLrc` `DocumentParser` |
 | `lrc4cj.sync` | `locateIndex` |
 
@@ -139,8 +146,9 @@ lrc4cj/                              # 动态库项目根目录
 │   │   ├── types.cj                 #   LyricWord / LyricLine / LyricMeta / Lyrics（bestTitle/bestArtist）
 │   │   ├── errors.cj                #   ParseError / LrcException / ErrorPosition
 │   │   └── filename.cj              #   FileNameOrder / FileNameGuess / parseFileName
-│   ├── encoding/                    # BOM 探测 + UTF-8 校验 + GBK/GB18030 回落 + 编码输出
-│   │   └── encoding.cj              #   detectBom / decodeText / decodeGbk / encodeText
+│   ├── encoding/                    # BOM 探测 + UTF-8 校验 + GBK 回落 + 自动检测 + 编码输入输出
+│   │   └── encoding.cj              #   detectBom / decodeText / decodeGbk / decodeWithCharset /
+│   │                                #   detectEncoding / DetectedEncoding / encodeText
 │   ├── core/                        # 时间解析 / 格式探测 / LRC / SRT 解析与序列化
 │   │   ├── timestamp.cj             #   parseTimestamp / parseSrtTime / formatLrcTime / formatSrtTime
 │   │   ├── detect.cj                #   detectFormat / LyricFormat / DocumentParser
@@ -157,6 +165,7 @@ lrc4cj/                              # 动态库项目根目录
 │       ├── parser_srt_test.cj       #   SRT 解析测试（10 例）
 │       ├── locator_test.cj          #   定位器测试（6 例）
 │       ├── encoding_test.cj         #   编码解码测试（10 例）
+│       ├── encoding_input_test.cj   #   输入编码检测 / UTF-16 / Big5 / Shift_JIS 测试（29 例）
 │       ├── filename_test.cj         #   文件名兜底测试（24 例，含音轨序号剥离 10 例）
 │       └── fixture_test.cj          #   真实样本端到端测试（11 例）
 ├── testcase/                        # 测试素材（27 个样本文件 + README.md）
@@ -189,7 +198,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（188 例）
+# 2. 运行单元测试（237 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -223,6 +232,7 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
   --stdin:      从标准输入读取（支持管道，规避路径编码问题）
   --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
   --encoding:   输出编码，写盘时生效（utf-8/gbk/gb18030/utf-16le/big5/shift_jis…），默认 utf-8
+  --input-encoding <名称|auto>: 输入编码，读盘时生效；auto 自动检测（UTF-16/Big5/Shift_JIS 等）
 ```
 
 ## Windows 中文路径限制
@@ -238,6 +248,23 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ## 变更记录
+
+### v0.7.0
+
+- **新增** 自动编码检测：`DetectedEncoding` / `detectEncoding(data)` / `detectedEncodingName(e)`，BOM + UTF-8 校验 + UTF-16 NUL 特征 + 替换符统计打分
+- **新增** 输入侧通用解码：`decodeWithCharset(data, charsetName!)`，支持 UTF-16LE/BE（自动剥 BOM）、Big5、Shift_JIS、GBK 等 charset4cj 注册编码
+- **新增** `decodeText(data, autoDetect: true)`，默认 false 保持 v0.6.0 严格行为完全兼容
+- **新增** CLI `--input-encoding <名称|auto>`，单文件与 `--batch` 批量模式均支持；`detectFormat` 同步支持 UTF-16/Big5/Shift_JIS 文件探测
+- **新增** GitCode CI（`.gitcode/workflows/ci.yml`）：Linux 托管池 + Windows 自托管 Runner 双矩阵
+- 测试数量：208 → 237（新增 `encoding_input_test.cj` 29 例）
+
+### v0.6.0（2026-10-16）
+
+- **新增** 输出编码：`encodeText(text, charsetName!)`，按 charset4cj 注册名输出字节流（utf-8 / gbk / gb18030 / utf-16le / big5 / shift_jis 等 40+ 种），输出不含 BOM
+- **新增** 字节级序列化：`serializeBytes(lyrics, format!, outputEncoding!)`，一步得到「指定格式 + 指定编码」的可写盘字节流
+- **新增** CLI `--encoding <名称>`：单文件与 `--batch` 写盘时按指定编码输出，默认 utf-8；仅打印到终端或 `--play` 时不受影响
+- **变更** `examples/` 的 `lrc4cj` 依赖改为路径依赖，示例随工作区最新代码构建
+- **测试** SRT 样式标签（`<b>`/`<i>`/`<u>`/`<font>`）解析与序列化回归锁定；测试数量 188 → 208（新增 `encoding_output_test.cj`）
 
 ### v0.5.0
 

@@ -1,0 +1,47 @@
+# lrc4cj 多平台 CI（ROADMAP v0.7.0）
+#
+# 前置条件：Runner 需预装 Cangjie SDK 1.1.0 LTS，并把 cjc / cjpm 加入 PATH。
+# Linux 使用 GitCode 托管资源池；Windows 使用自托管 Runner（托管池当前未公开 Windows 标签）。
+# 配置自托管 Runner 时请打上标签：self-hosted / windows / x64。
+name: lrc4cj CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  linux:
+    name: Linux / Cangjie 1.1.0 LTS
+    runs-on: [ubuntu-latest, x64, small]
+    steps:
+      - name: Checkout source code
+        uses: checkout
+      - name: Show Cangjie toolchain
+        run: |
+          cjc --version
+          cjpm --version
+      - name: Build library
+        run: cjpm build
+      - name: Run unit tests
+        run: cjpm test
+      - name: Build examples
+        run: cd examples && cjpm build
+
+  windows:
+    name: Windows / Cangjie 1.1.0 LTS (self-hosted)
+    runs-on: [self-hosted, windows, x64]
+    steps:
+      - name: Checkout source code
+        uses: checkout
+      - name: Show Cangjie toolchain
+        run: |
+          cjc --version
+          cjpm --version
+      - name: Build library
+        run: cjpm build
+      - name: Run unit tests
+        run: cjpm test
+      - name: Build examples
+        run: cd examples; cjpm build

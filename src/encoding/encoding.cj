@@ -5,13 +5,18 @@
 // 编码支持（v0.2.0 起）：
 // - UTF-8（带/不带 BOM）：完整支持
 // - GBK / GB18030：fallbackGbk=true 时 UTF-8 校验失败自动回落（集成 charset4cj）
-// - UTF-16LE / UTF-16BE：检测到 BOM 即抛 EncodingError，提示先转码
+//
+// 编码扩展（v0.7.0 起）：
+// - 输入侧新增 UTF-16LE / UTF-16BE / Big5 / Shift_JIS：`decodeWithCharset` 按 charset4cj 注册名解码，
+//   `detectEncoding` 在 BOM + UTF-8 校验之后用「解码替换符计数」做候选打分，得到最可能的编码。
+// - `decodeText(data, autoDetect: true)` 打开自动检测；默认 false 保持既有严格行为不变。
 //
 // 编码输出（v0.6.0 起）：`encodeText(text, charsetName!)` 为 decodeText 的对称出口，
 // 支持 charset4cj 注册的全部编码（utf-8 / gbk / gb18030 / utf-16le / utf-16be / big5 / shift_jis …）。
 package lrc4cj.encoding
 
 import std.collection.*
+import std.unicode.*
 import cangjie_tpc::charset4cj.charset.*
 import lrc4cj.model.LrcException
 import lrc4cj.model.ParseError
@@ -40,22 +45,158 @@ public func detectBom(data: Array<UInt8>): ?BomKind {
     return None
 }
 
+// 解码彻底失败时的哨兵分数（远大于任何正常替换符计数）。
+private let DECODE_FAIL_SCORE: Int64 = 1000000000
+
+// 无 BOM 的 UTF-16 启发式：偶数长度 + NUL 占比 ≥20% + 首两个字节判定端序。
+// 必须在 UTF-8 校验之前调用 —— UTF-16 的 ASCII 字节流本身也是合法 UTF-8（夹带 NUL）。
+func detectUtf16WithoutBom(data: Array<UInt8>): ?DetectedEncoding {
+    if (data.size < 4 || data.size % 2 != 0) {
+        return None
+    }
+    var zeros: Int64 = 0
+    for (b in data) {
+        if (b == UInt8(0)) {
+            zeros += 1
+        }
+    }
+    if (zeros * 100 < data.size * 20) {
+        return None
+    }
+    if (data[1] == UInt8(0)) {
+        return Some(DetectedEncoding.Utf16Le)
+    }
+    if (data[0] == UInt8(0)) {
+        return Some(DetectedEncoding.Utf16Be)
+    }
+    return None
+}
+
+// 自动检测得到的编码种类。
+// 前三种由 BOM / UTF-8 校验确定；后三种由统计打分给出「最可能」结果。
+// 手写 Equatable 而非 @Derive[Equatable]：避免 IDE 语言服务器无法展开 Derive 宏时误报语法错误。
+public enum DetectedEncoding <: Equatable<DetectedEncoding> {
+    | Utf8
+    | Utf16Le
+    | Utf16Be
+    | Gb18030
+    | Big5
+    | ShiftJis
+    | Unknown
+
+    public operator func ==(rhs: DetectedEncoding): Bool {
+        match ((this, rhs)) {
+            case (DetectedEncoding.Utf8, DetectedEncoding.Utf8) => true
+            case (DetectedEncoding.Utf16Le, DetectedEncoding.Utf16Le) => true
+            case (DetectedEncoding.Utf16Be, DetectedEncoding.Utf16Be) => true
+            case (DetectedEncoding.Gb18030, DetectedEncoding.Gb18030) => true
+            case (DetectedEncoding.Big5, DetectedEncoding.Big5) => true
+            case (DetectedEncoding.ShiftJis, DetectedEncoding.ShiftJis) => true
+            case (DetectedEncoding.Unknown, DetectedEncoding.Unknown) => true
+            case _ => false
+        }
+    }
+}
+
+// 将检测结论映射为 charset4cj 的注册名（Unknown 返回空串）。
+public func detectedEncodingName(e: DetectedEncoding): String {
+    match (e) {
+        case DetectedEncoding.Utf8 => "utf-8"
+        case DetectedEncoding.Utf16Le => "utf-16le"
+        case DetectedEncoding.Utf16Be => "utf-16be"
+        case DetectedEncoding.Gb18030 => "gb18030"
+        case DetectedEncoding.Big5 => "big5"
+        case DetectedEncoding.ShiftJis => "shift_jis"
+        case DetectedEncoding.Unknown => ""
+    }
+}
+
+// 自动探测字节流编码。
+//
+// 判定顺序（先确定后猜测）：
+// 1. BOM：UTF-8 / UTF-16LE / UTF-16BE 直接确定；
+// 2. 无 BOM 且 NUL 字节占比 ≥20% → 按首尾字节判断 UTF-16 端序；
+//    （必须先于 UTF-8 校验：UTF-16 的 ASCII 字节流本身也是合法 UTF-8，只是夹带 NUL）
+// 3. 合法 UTF-8 → Utf8；
+// 4. 其余候选 GB18030 / Big5 / Shift_JIS 逐一解码，取替换符（U+FFFD）最少者。
+//
+// 注意：第 4 步是**启发式**。GB18030 在平局时优先（中文 LRC 最常见）；
+// 若结果不符，请用 `decodeWithCharset(data, charsetName: ...)` 显式指定。
+public func detectEncoding(data: Array<UInt8>): DetectedEncoding {
+    if (data.size == 0) {
+        return DetectedEncoding.Utf8
+    }
+    match (detectBom(data)) {
+        case Some(BomKind.Utf8) => return DetectedEncoding.Utf8
+        case Some(BomKind.Utf16Le) => return DetectedEncoding.Utf16Le
+        case Some(BomKind.Utf16Be) => return DetectedEncoding.Utf16Be
+        case None => ()
+    }
+    if (let Some(e) <- detectUtf16WithoutBom(data)) {
+        return e
+    }
+    if (String.checkUtf8Encoding(data)) {
+        return DetectedEncoding.Utf8
+    }
+    var best = DetectedEncoding.Gb18030
+    var bestScore = decodeFailureCount(data, best)
+    let big5Score = decodeFailureCount(data, DetectedEncoding.Big5)
+    if (big5Score < bestScore) {
+        best = DetectedEncoding.Big5
+        bestScore = big5Score
+    }
+    let sjisScore = decodeFailureCount(data, DetectedEncoding.ShiftJis)
+    if (sjisScore < bestScore) {
+        best = DetectedEncoding.ShiftJis
+    }
+    if (bestScore == DECODE_FAIL_SCORE) {
+        return DetectedEncoding.Unknown
+    }
+    return best
+}
+
+// 统计解码后替换符 U+FFFD 的个数；解码抛异常视为最差（DECODE_FAIL_SCORE）。
+func decodeFailureCount(data: Array<UInt8>, e: DetectedEncoding): Int64 {
+    let name = detectedEncodingName(e)
+    if (name.isEmpty()) {
+        return DECODE_FAIL_SCORE
+    }
+    let charset = match (Charsets.forName(name)) {
+        case Some(cs) => cs
+        case None => return DECODE_FAIL_SCORE
+    }
+    var text = ""
+    var ok = true
+    try {
+        text = charset.newDecoder().decode(data)
+    } catch (_: Exception) {
+        ok = false
+    }
+    if (!ok) {
+        return DECODE_FAIL_SCORE
+    }
+    // String 迭代按 UTF-8 字节进行，故用 split 统计 U+FFFD 出现次数。
+    return Int64(text.split("\u{FFFD}").size - 1)
+}
+
 // 将字节流解码为字符串。
 //
 // 处理流程：
 // 1. 空输入 → 空字符串
 // 2. UTF-8 BOM → 剥离 3 字节后校验并构造
-// 3. UTF-16LE / UTF-16BE BOM → 抛 EncodingError（提示先转码）
+// 3. UTF-16 BOM → autoDetect=true 时调用 decodeWithCharset；否则抛 EncodingError（保持 v0.6.0 行为）
 // 4. 无 BOM → 校验 UTF-8
 //    - 合法 → 直接构造
+//    - 非法且 autoDetect=true → detectEncoding + decodeWithCharset（v0.7.0 新增）
 //    - 非法且 fallbackGbk=true → 回落 GB18030 解码（GBK 超集）
-//    - 非法且 fallbackGbk=false → 抛 EncodingError
+//    - 否则 → 抛 EncodingError
 //
-// fallbackGbk: 是否在 UTF-8 校验失败后自动回落 GB18030。
-// 解析器入口（LrcParser/SrtParser.parse 文件）默认传 true；底层 API 默认 false 保持严格。
+// fallbackGbk: UTF-8 校验失败后是否回落 GB18030。解析器入口（LrcParser/SrtParser.parse 文件）默认传 true。
+// autoDetect: 是否启用自动编码检测（BOM + UTF-8 校验 + 统计打分）。默认 false —— 严格模式行为与旧版完全一致。
+// 两者同时为 true 时 autoDetect 优先。
 //
 // 抛出：LrcException(EncodingError(...)) 当编码不支持或校验失败时。
-public func decodeText(data: Array<UInt8>, fallbackGbk!: Bool = false): String {
+public func decodeText(data: Array<UInt8>, fallbackGbk!: Bool = false, autoDetect!: Bool = false): String {
     if (data.size == 0) {
         return ""
     }
@@ -68,14 +209,36 @@ public func decodeText(data: Array<UInt8>, fallbackGbk!: Bool = false): String {
             // 用 fromUtf8Unchecked 避免 fromUtf8 的过严格二次校验
             // （checkUtf8Encoding 已保证合法性）
             return unsafe { String.fromUtf8Unchecked(body) }
-        case Some(BomKind.Utf16Le) => throw LrcException(
-            ParseError.EncodingError("检测到 UTF-16LE BOM，本库仅支持 UTF-8/GBK/GB18030；请先将文件转码为 UTF-8",
-                NoPosition))
-        case Some(BomKind.Utf16Be) => throw LrcException(
-            ParseError.EncodingError("检测到 UTF-16BE BOM，本库仅支持 UTF-8/GBK/GB18030；请先将文件转码为 UTF-8",
-                NoPosition))
+        case Some(BomKind.Utf16Le) =>
+            if (autoDetect) {
+                return decodeWithCharset(data, charsetName: "utf-16le")
+            }
+            throw LrcException(
+                ParseError.EncodingError("检测到 UTF-16LE BOM；请使用 autoDetect: true 或 decodeWithCharset(..., charsetName: \"utf-16le\")",
+                    NoPosition))
+        case Some(BomKind.Utf16Be) =>
+            if (autoDetect) {
+                return decodeWithCharset(data, charsetName: "utf-16be")
+            }
+            throw LrcException(
+                ParseError.EncodingError("检测到 UTF-16BE BOM；请使用 autoDetect: true 或 decodeWithCharset(..., charsetName: \"utf-16be\")",
+                    NoPosition))
         case None =>
+            if (autoDetect) {
+                if (let Some(e) <- detectUtf16WithoutBom(data)) {
+                    return decodeWithCharset(data, charsetName: detectedEncodingName(e))
+                }
+            }
             if (!String.checkUtf8Encoding(data)) {
+                if (autoDetect) {
+                    let detected = detectEncoding(data)
+                    let name = detectedEncodingName(detected)
+                    if (name.isEmpty()) {
+                        throw LrcException(
+                            ParseError.EncodingError("无法识别字节流的编码；请用 decodeWithCharset 显式指定", NoPosition))
+                    }
+                    return decodeWithCharset(data, charsetName: name)
+                }
                 if (fallbackGbk) {
                     return decodeGbk(data)
                 }
@@ -101,6 +264,51 @@ public func decodeGbk(data: Array<UInt8>): String {
             ParseError.EncodingError(
                 "GB18030/GBK 解码失败（字节流既非合法 UTF-8 也非合法 GB18030）：${e.message}；请确认文件编码后转码为 UTF-8",
                 NoPosition))
+    }
+}
+
+// 按 charset4cj 注册名解码字节流 —— `encodeText` 的输入侧对称出口。
+//
+// 与 `encodeText` 一样，编码名大小写不敏感（内部先 toLower）。charset4cj 的 decoder
+// **不处理 BOM**，因此这里在解码前按 BOM 与编码名做一次剥离：
+// - UTF-8 BOM（EF BB BF）仅在目标编码为 utf-8 时剥离；
+// - UTF-16LE BOM（FF FE）/ UTF-16BE BOM（FE FF）在对应编码时剥离 2 字节。
+// 其他编码（GBK / Big5 / Shift_JIS 等）原样送解码器。
+//
+// charsetName 取 charset4cj 的注册名或别名：utf-8 / gbk / gb18030 / utf-16le /
+// utf-16be / big5 / shift_jis 等。未知名称抛 EncodingError，不静默回落。
+public func decodeWithCharset(data: Array<UInt8>, charsetName!: String): String {
+    if (data.size == 0) {
+        return ""
+    }
+    let name = charsetName.toLower()
+    let charset = match (Charsets.forName(name)) {
+        case Some(cs) => cs
+        case None => throw LrcException(
+            ParseError.EncodingError(
+                "未知编码 '${charsetName}'；可用名以 charset4cj 为准（常用：utf-8 / gbk / gb18030 / utf-16le / big5 / shift_jis）",
+                NoPosition))
+    }
+    var body = data
+    match (detectBom(data)) {
+        case Some(BomKind.Utf8) =>
+            if (name == "utf-8" || name == "utf8") {
+                body = stripPrefix(data, 3)
+            }
+        case Some(BomKind.Utf16Le) =>
+            if (name == "utf-16le" || name == "utf-16" || name == "utf16") {
+                body = stripPrefix(data, 2)
+            }
+        case Some(BomKind.Utf16Be) =>
+            if (name == "utf-16be") {
+                body = stripPrefix(data, 2)
+            }
+        case None => ()
+    }
+    try {
+        return charset.newDecoder().decode(body)
+    } catch (e: Exception) {
+        throw LrcException(ParseError.EncodingError("按 '${charsetName}' 解码失败：${e.message}", NoPosition))
     }
 }
 

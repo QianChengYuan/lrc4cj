@@ -2,7 +2,7 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.4.0
+> 库版本：0.7.0
 
 ## 目录
 
@@ -15,6 +15,7 @@
 - [lrc4cj.model — 播放器同步器（v0.4.0 新增）](#lrc4cjmodel--播放器同步器v040-新增)
 - [lrc4cj.model — 双语歌词配对（v0.4.0 新增）](#lrc4cjmodel--双语歌词配对v040-新增)
 - [lrc4cj.encoding — 编码探测与解码](#lrc4cjencoding--编码探测与解码)
+- [lrc4cj.encoding — 自动编码检测与通用解码（v0.7.0 新增）](#lrc4cjencoding--自动编码检测与通用解码v070-新增)
 - [lrc4cj.encoding — 编码输出（v0.6.0 新增）](#lrc4cjencoding--编码输出v060-新增)
 - [lrc4cj.core — 解析器与序列化器](#lrc4cjcore--解析器与序列化器)
 - [lrc4cj.core — ASS/SSA 解析器（v0.4.0 新增）](#lrc4cjcore--assssa-解析器v040-新增)
@@ -615,15 +616,16 @@ public func detectBom(data: Array<UInt8>): ?BomKind
 ### `decodeText`
 
 ```cangjie
-public func decodeText(data: Array<UInt8>, fallbackGbk!: Bool = false): String
+public func decodeText(data: Array<UInt8>, fallbackGbk!: Bool = false, autoDetect!: Bool = false): String
 ```
 
 将字节流解码为字符串。处理流程：
 
 1. 空输入 → 空字符串
 2. UTF-8 BOM → 剥离 3 字节后校验并构造
-3. UTF-16LE / UTF-16BE BOM → 抛 `EncodingError`（提示先转码）
-4. 无 BOM → 校验 UTF-8
+3. UTF-16 BOM → `autoDetect=true` 时调用 `decodeWithCharset`；否则抛 `EncodingError`（v0.6.0 行为）
+4. 无 BOM 且 `autoDetect=true` → 先按 NUL 占比识别无 BOM UTF-16，再校验 UTF-8，失败则调用 `detectEncoding` + `decodeWithCharset`
+5. 无 BOM 且 `autoDetect=false` → 校验 UTF-8
    - 合法 → 直接构造
    - 非法且 `fallbackGbk=true` → 回落 GB18030 解码（GBK 超集）
    - 非法且 `fallbackGbk=false` → 抛 `EncodingError`
@@ -631,6 +633,11 @@ public func decodeText(data: Array<UInt8>, fallbackGbk!: Bool = false): String
 **`fallbackGbk` 参数**：
 - `false`（默认）：严格 UTF-8，校验失败即抛异常。底层 API 调用保持严格。
 - `true`：UTF-8 校验失败时自动回落 GB18030 解码。解析器入口（`LrcParser`/`SrtParser.parse` 文件）默认传 `true`。
+
+**`autoDetect` 参数（v0.7.0 新增）**：
+- `false`（默认）：与 v0.6.0 完全一致的严格行为。
+- `true`：打开自动检测（BOM + UTF-16 NUL 特征 + UTF-8 校验 + 统计打分），支持 UTF-16 / Big5 / Shift_JIS 等输入。
+- 两者同时为 `true` 时 `autoDetect` 优先。
 
 **抛出**：`LrcException(EncodingError(..., NoPosition))` 当编码不支持或校验失败时。
 
@@ -647,6 +654,80 @@ public func decodeGbk(data: Array<UInt8>): String
 **抛出**：`LrcException(EncodingError(..., NoPosition))` 当字节流既非合法 UTF-8 也非合法 GB18030 时。
 
 > 依赖 `charset4cj`（组织包 `cangjie_tpc::charset4cj` v1.0.5，MulanPSL-2.0）。内部使用 `Charsets.GB18030.newDecoder().decode(data)`。
+
+---
+
+## lrc4cj.encoding — 自动编码检测与通用解码（v0.7.0 新增）
+
+### `DetectedEncoding`（enum）
+
+```cangjie
+public enum DetectedEncoding <: Equatable<DetectedEncoding> {
+    | Utf8
+    | Utf16Le
+    | Utf16Be
+    | Gb18030
+    | Big5
+    | ShiftJis
+    | Unknown
+}
+```
+
+判等通过成员 `public operator func ==(rhs: DetectedEncoding): Bool` 手写实现（`!=` 由 `Equatable` 默认提供）。
+未使用 `@Derive[Equatable]`，避免部分 IDE 语言服务器无法展开 Derive 宏时误报语法错误。
+
+### `detectEncoding`
+
+```cangjie
+public func detectEncoding(data: Array<UInt8>): DetectedEncoding
+```
+
+判定顺序：
+
+1. BOM：UTF-8 / UTF-16LE / UTF-16BE 直接确定；
+2. 无 BOM 且 NUL 字节占比 ≥20%（长度偶数）→ 按首两个字节判断 UTF-16 端序；
+   **必须先于 UTF-8 校验** —— UTF-16 的 ASCII 字节流本身也是合法 UTF-8（只是夹带 NUL）；
+3. 合法 UTF-8 → `Utf8`；
+4. 其余候选 GB18030 / Big5 / Shift_JIS 逐一解码，取替换符 `U+FFFD` 最少者；全部失败返回 `Unknown`。
+
+> 第 4 步为**启发式**，平局时优先 GB18030（中文 LRC 最常见）。若结果不符，请用 `decodeWithCharset` 显式指定。
+
+### `detectedEncodingName`
+
+```cangjie
+public func detectedEncodingName(e: DetectedEncoding): String
+```
+
+映射为 charset4cj 注册名（`utf-8` / `utf-16le` / `utf-16be` / `gb18030` / `big5` / `shift_jis`）；`Unknown` 返回空串。
+
+### `decodeWithCharset`
+
+```cangjie
+public func decodeWithCharset(data: Array<UInt8>, charsetName!: String): String
+```
+
+`encodeText` 的输入侧对称出口。编码名大小写不敏感，直通 charset4cj 注册表（UTF-16LE/BE、Big5、Shift_JIS、GBK 等 40+ 种）。
+
+charset4cj 的 decoder **不处理 BOM**，因此本函数按目标编码自动剥离：
+
+- UTF-8 BOM（`EF BB BF`）仅在目标编码为 `utf-8` 时剥离；
+- UTF-16LE BOM（`FF FE`）/ UTF-16BE BOM（`FE FF`）在对应编码时剥离 2 字节；
+- 其他编码原样送解码器。
+
+```cangjie
+import lrc4cj.encoding.*
+
+let text = "[00:12.46]中文歌词"
+let bytes = encodeText(text, charsetName: "utf-16le")
+// Windows 记事本另存为 UTF-16LE 时会带 FF FE BOM：
+let withBom = ArrayList<UInt8>()
+withBom.add(0xFF)
+withBom.add(0xFE)
+for (b in bytes) { withBom.add(b) }
+@Expect(decodeWithCharset(withBom.toArray(), charsetName: "utf-16le"), text)
+```
+
+**抛出**：`LrcException(EncodingError(..., NoPosition))` —— 编码名无法识别，或解码过程失败。未知名不静默回落。
 
 ---
 
@@ -751,8 +832,7 @@ public func formatWebVttTime(ms: Int64): String
 #### `LyricFormat`（enum）
 
 ```cangjie
-@Derive[Equatable]
-public enum LyricFormat {
+public enum LyricFormat <: Equatable<LyricFormat> {
     | Lrc
     | Srt
     | WebVtt    // v0.3.0 新增
@@ -760,6 +840,8 @@ public enum LyricFormat {
     | Unknown
 }
 ```
+
+同样以成员 `operator func ==(rhs: LyricFormat): Bool` 手写判等，不依赖 `@Derive` 宏。
 
 #### `detectFormat`
 

@@ -59,7 +59,7 @@ cjpm build          # 重新构建
 
 ## 二、运行单元测试
 
-测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **188 个测试用例**：
+测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **237 个测试用例**：
 
 | 测试文件 | 用例数 | 覆盖内容 |
 |---|---|---|
@@ -78,6 +78,8 @@ cjpm build          # 重新构建
 | `fuzz_test.cj` | 10 | 模糊/属性测试：随机输入不崩溃、LRC/SRT 往返一致、indexAt 单调性（v0.4.0 新增） |
 | `locator_test.cj` | 6 | 二分定位：空数组、边界、正常定位 |
 | `encoding_test.cj` | 10 | GBK 解码、BOM 嗅探、UTF-16 报错、fallbackGbk 参数 |
+| `encoding_output_test.cj` | 20 | 输出编码、字节级序列化、SRT 样式保留（v0.6.0 新增） |
+| `encoding_input_test.cj` | 29 | 自动编码检测、UTF-16LE/BE（含无 BOM）、Big5/Shift_JIS 输入、autoDetect 联动（v0.7.0 新增） |
 | `filename_test.cj` | 29 | 文件名兜底：parseFileName 切分、stripTrackNumber 剥离、bestTitle/bestArtist 懒推断 |
 | `fixture_test.cj` | 11 | 真实样本端到端：UTF-8/GBK/BOM/CRLF/乱序/脏数据/SRT |
 
@@ -86,7 +88,7 @@ cjpm build          # 重新构建
 cjpm test
 ```
 
-预期输出包含 `success`，表示全部 188 例通过。
+预期输出包含 `success`，表示全部 237 例通过。
 
 ### 测试素材
 
@@ -105,7 +107,7 @@ cjpm test
 
 CLI 演示程序位于 `examples/cli/`，以 `output-type = "executable"` 构建，链接 `lrc4cj` 动态库。
 
-`examples/` 是一个 `[workspace]`（`examples/cjpm.toml`，成员 `api` + `cli`，共用 `target/`），其中两个示例都用**路径依赖** `lrc4cj = { path = "../.." }` 指向本仓库源码，因此示例始终跟随工作区里的最新代码一起构建。若想改为验证中心仓的发布版本，把该行换成 `lrc4cj = "0.6.0"` 即可（v0.5.0 及更早的提交曾长期使用这种写法，两种方式都支持）。
+`examples/` 是一个 `[workspace]`（`examples/cjpm.toml`，成员 `api` + `cli`，共用 `target/`），其中两个示例都用**路径依赖** `lrc4cj = { path = "../.." }` 指向本仓库源码，因此示例始终跟随工作区里的最新代码一起构建。若想改为验证中心仓的发布版本，把该行换成 `lrc4cj = "0.7.0"` 即可（v0.5.0 及更早的提交曾长期使用这种写法，两种方式都支持）。
 
 ### 构建
 
@@ -160,10 +162,19 @@ cjpm run --run-args "--help"
   --stdin:      从标准输入读取（支持管道，规避路径编码问题）
   --path-env:   从环境变量读取文件路径（Windows 中文路径 workaround）
   --encoding:   输出编码，写盘时生效（utf-8/gbk/gb18030/utf-16le/big5/shift_jis…），默认 utf-8
+  --input-encoding <名称|auto>: 输入编码，读盘时生效；auto 自动检测（UTF-16/Big5/Shift_JIS 等）
 ```
 
 > `--encoding` 只在**写盘**路径（`--output-dir`，含 `--batch`）生效；只打印到终端或 `--play` 时不受影响。
 > 输出**不含 BOM**；需要 UTF-16 带 BOM（如 Windows 记事本）时自行前置 `FF FE`。
+>
+> `--input-encoding` 只在**读盘**路径（单文件 / `--batch`）生效；`--stdin` 传入的已是文本，不受影响。
+> 已知编码直接传名称（如 `--input-encoding utf-16le`）最可靠；`auto` 用启发式，平局优先 GB18030。
+
+```bash
+# 读取 UTF-16LE 文件（Windows 记事本另存为）并转 SRT
+cjpm run --run-args "song-utf16.lrc --input-encoding auto --srt"
+```
 
 **`--play` 播放模拟说明**：
 - 使用 `Lyrics.indexAt(timeMs)` 以 O(log n) 二分定位当前行
@@ -278,9 +289,24 @@ lrc4cj 已发布到仓颉中心仓，直接引用：
 
 ### Q4: 解析报 EncodingError "检测到 UTF-16LE/BE BOM"
 
-**原因**：文件为 UTF-16 编码，本库不支持。
+**原因**：文件为 UTF-16 编码，且使用的是**严格模式**（`decodeText` 默认，或 CLI 未传 `--input-encoding`）。
 
-**解决**：将文件转码为 UTF-8 后重试。
+**解决**（v0.7.0 起无需转码）：
+
+```bash
+# CLI：自动检测或显式指定
+lrc4cjcli song.lrc --input-encoding auto
+lrc4cjcli song.lrc --input-encoding utf-16le
+```
+
+```cangjie
+// 库 API：先解码再 parseText
+let text = decodeText(bytes, autoDetect: true)          // 自动
+let text = decodeWithCharset(bytes, charsetName: "utf-16le")  // 显式
+let lyrics = LrcParser().parseText(text)
+```
+
+仍想用旧行为时无需改动：严格模式遇 UTF-16 BOM 继续报错。
 
 ### Q5: `cjpm run` 报 "no main function"
 

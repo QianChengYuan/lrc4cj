@@ -3,7 +3,6 @@
 package lrc4cj.core
 
 import std.regex.*
-import std.deriving.*
 import std.fs.*
 import lrc4cj.encoding.decodeText
 import lrc4cj.model.LrcException
@@ -11,13 +10,25 @@ import lrc4cj.model.ParseError
 import lrc4cj.model.NoPosition
 
 // 歌词/字幕格式种类
-@Derive[Equatable]
-public enum LyricFormat {
+// 手写 Equatable 而非 @Derive[Equatable]：避免 IDE 语言服务器无法展开 Derive 宏时，
+// 把所有引用该枚举的位置误报为「类型未声明 / 语法错误」。
+public enum LyricFormat <: Equatable<LyricFormat> {
     | Lrc
     | Srt
     | WebVtt
     | Ass
     | Unknown
+
+    public operator func ==(rhs: LyricFormat): Bool {
+        match ((this, rhs)) {
+            case (LyricFormat.Lrc, LyricFormat.Lrc) => true
+            case (LyricFormat.Srt, LyricFormat.Srt) => true
+            case (LyricFormat.WebVtt, LyricFormat.WebVtt) => true
+            case (LyricFormat.Ass, LyricFormat.Ass) => true
+            case (LyricFormat.Unknown, LyricFormat.Unknown) => true
+            case _ => false
+        }
+    }
 }
 
 // LRC 特征：行内含 [mm:ss.xx] 时间标签（ASCII 结构，正则安全）
@@ -78,9 +89,19 @@ func normalizeLineEndings(text: String): String {
 
 // 包装 decodeText，捕获异常转 Option（探测场景不抛错）。
 // 启用 GBK 回落：GBK 编码文件也能被正确探测格式。
+// v0.7.0：严格路径失败后再试 autoDetect，使 UTF-16/Big5/Shift_JIS 文件也能被探测到格式。
 func decodeTextCatch(content: Array<UInt8>): ?String {
     try {
-        return Some(decodeText(content, fallbackGbk: true))
+        let strict = decodeText(content, fallbackGbk: true)
+        // 无 BOM 的 UTF-16 ASCII 字节流也是合法 UTF-8，严格路径不会抛错，
+        // 但解出的文本夹带 NUL —— 此时必须走自动检测，否则格式探测会失败。
+        if (!strict.contains("\u{0000}")) {
+            return Some(strict)
+        }
+    } catch (_) {
+    }
+    try {
+        return Some(decodeText(content, autoDetect: true))
     } catch (_) {
         return None
     }

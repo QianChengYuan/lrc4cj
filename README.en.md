@@ -2,7 +2,7 @@
 
 > LRC / SRT lyrics and subtitle parser library for the Cangjie language.
 
-**Current version: v0.6.0** (latest on the Central Repository is 0.5.0; 0.6.0 pending release) | Cangjie SDK 1.1.0 LTS
+**Current version: v0.7.0** (latest on the Central Repository is 0.5.0; 0.6.0 / 0.7.0 pending release) | Cangjie SDK 1.1.0 LTS
 
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 
@@ -19,7 +19,9 @@ A third-party library that exercises Cangjie's **package organization, struct/en
 - Player hot-path binary search `Lyrics.indexAt(timeMs)`, O(log n)
 - **GBK / GB18030 decoding**: automatic fallback on UTF-8 validation failure (via charset4cj)
 - **Encoding output (v0.6.0)**: `encodeText(text, charsetName!)` produces bytes in any charset4cj encoding (gbk / gb18030 / utf-16le / big5 / shift_jis ...); `serializeBytes(...)` yields format+encoding bytes in one call; CLI `--encoding gbk` writes GBK output directly
-- BOM detection + UTF-8 validation; UTF-16 reports error with conversion guidance
+- **Automatic encoding detection (v0.7.0)**: `detectEncoding` / `decodeText(data, autoDetect: true)` — BOM + UTF-8 validation + UTF-16 NUL heuristic + replacement-character scoring
+- **Encoding input (v0.7.0)**: `decodeWithCharset` decodes UTF-16LE/BE (BOM stripped automatically), Big5, Shift_JIS, GBK, etc.; CLI `--input-encoding <name|auto>`
+- BOM detection + UTF-8 validation; strict mode (default) still reports UTF-16 BOM with conversion guidance
 - **Fault-tolerant parsing**: `[00:01]` (no fraction), negative timestamps clamped to 0, seconds ≥60 computed by value
 - **Error position info**: `ParseError` carries `ErrorPosition` (line, column, byte offset)
 - **Lyrics editor API**: `LyricsEditor` chained editing (add/remove/merge/split/offset/scale/sort/deduplicate)
