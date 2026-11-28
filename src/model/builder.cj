@@ -46,11 +46,13 @@ public class LyricsBuilder {
         return this
     }
 
+    // 设置全局时间偏移（毫秒）。
+    // 与解析语义一致：build() 时把 offset 加到所有行/逐字时间上，
+    // 同时保留 meta.offset 供序列化为 [offset:...] 标签。
     public func offset(value: Int64): LyricsBuilder {
         meta.offset = value
         return this
     }
-
     public func length(value: Int64): LyricsBuilder {
         meta.length = value
         return this
@@ -88,7 +90,33 @@ public class LyricsBuilder {
 
     // ── 构建 ──
 
+    // 构建 Lyrics。若设置了 offset，则把 offset 应用到所有行与逐字时间
+    //（与解析器一致），并保留 meta.offset 供序列化输出标签。
     public func build(): Lyrics {
-        return Lyrics(meta, lines)
+        let offset = meta.offset
+        if (offset == 0) {
+            return Lyrics(meta, lines)
+        }
+        let shifted = ArrayList<LyricLine>()
+        for (line in lines) {
+            let newStart = line.start + offset
+            let clamped = if (newStart < 0) {
+                Int64(0)
+            } else {
+                newStart
+            }
+            let newWords = ArrayList<LyricWord>()
+            for (word in line.words) {
+                let ws = word.start + offset
+                let wClamped = if (ws < 0) {
+                    Int64(0)
+                } else {
+                    ws
+                }
+                newWords.add(LyricWord(wClamped, word.text))
+            }
+            shifted.add(LyricLine(clamped, line.text, newWords))
+        }
+        return Lyrics(meta, shifted)
     }
 }

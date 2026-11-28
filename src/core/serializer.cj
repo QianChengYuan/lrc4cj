@@ -4,14 +4,33 @@
 package lrc4cj.core
 
 import std.collection.*
+import std.sort.*
 import lrc4cj.model.*
 
 // 默认末行时长（毫秒），用于 LRC→SRT 转换时估算最后一行的结束时间
 public let DEFAULT_LAST_DURATION_MS: Int64 = 3000
 
+// 反向平移并截断到 0：解析时已把 offset 加到行/词时间上，
+// 序列化时写回"原始时间"，避免 parse→serialize→parse 二次平移。
+func offsetBack(value: Int64, offset: Int64): Int64 {
+    if (offset == 0) {
+        return value
+    }
+    let v = value - offset
+    return if (v < 0) {
+        0
+    } else {
+        v
+    }
+}
+
 // 将 Lyrics 序列化为 LRC 文本。
 // 输出：元数据行 + [mm:ss.cc]text 行。
-// 增强行同时输出 <mm:ss.cc>word 逐字标记。
+// - meta.offset 非 0 时，行/词时间写回原始值（减去 offset），offset 标签仍保留，
+//   因此 parse→serialize→parse 时间不变。
+// - 增强行：若整行文本以 words 文本拼接结尾，则输出"前缀 + <mm:ss.cc>word"，
+//   保留 <time> 之前的普通文本；无法对齐时退化为纯文本行（保证文本不丢失）。
+// - extra 标签按 key 排序输出，保证序列化结果稳定。
 public func serializeLrc(lyrics: Lyrics): String {
     let sb = StringBuilder()
     let meta = lyrics.meta
@@ -34,15 +53,36 @@ public func serializeLrc(lyrics: Lyrics): String {
     if (meta.length != 0) {
         sb.append("[length:${meta.length}]\n")
     }
+    // HashMap 遍历顺序不稳定，先按 key 排序再输出
+    let extras = ArrayList<(String, String)>()
     for ((k, v) in meta.extra) {
+        extras.add((k, v))
+    }
+    sort(extras, by: {a: (String, String), b: (String, String) => a[0].compare(b[0])}, stable: true)
+    for ((k, v) in extras) {
         sb.append("[${k}:${v}]\n")
     }
     // 行
+    let offset = meta.offset
     for (line in lyrics.lines) {
-        sb.append("[${formatLrcTime(line.start)}]")
+        sb.append("[${formatLrcTime(offsetBack(line.start, offset))}]")
         if (line.isEnhanced()) {
+            let joined = StringBuilder()
             for (w in line.words) {
-                sb.append("<${formatLrcTime(w.start)}>${w.text}")
+                joined.append(w.text)
+            }
+            let joinedText = joined.toString()
+            if (!joinedText.isEmpty() && line.text.endsWith(joinedText)) {
+                let prefixLen = line.text.size - joinedText.size
+                if (prefixLen > 0) {
+                    sb.append(substring(line.text, 0, prefixLen))
+                }
+                for (w in line.words) {
+                    sb.append("<${formatLrcTime(offsetBack(w.start, offset))}>${w.text}")
+                }
+            } else {
+                // words 与 text 失配（例如手工编辑后）：保文本，丢弃逐字标记
+                sb.append(line.text)
             }
         } else {
             sb.append(line.text)

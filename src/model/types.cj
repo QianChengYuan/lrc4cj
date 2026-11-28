@@ -4,7 +4,6 @@ package lrc4cj.model
 
 import std.collection.*
 import std.sort.*
-import lrc4cj.sync.locateIndex
 
 // 逐字时间轴（增强 LRC 的一个词）。
 // start 单位为毫秒；text 为该词文本（可能含尾随空格等展示字符）。
@@ -57,8 +56,11 @@ public class LyricMeta {
 }
 
 // 解析结果。
-// lines 在构造时按 start 升序稳定排序并缓存时间戳数组，
-// 供 indexAt 二分查找使用（播放器热路径，每秒数十次查询）。
+// lines 在构造时复制一份并按 start 升序稳定排序，构造后不再修改内部顺序。
+// indexAt 直接对 lines 二分查找，不再单独缓存时间戳数组——避免外部修改
+// lines（add/remove/sort）后缓存与数据失配导致越界或错误结果。
+// 注意：lines 仍是可变 ArrayList，外部修改会破坏"按 start 升序"的约定，
+// indexAt 的结果将不再可靠；需要修改请通过 LyricsEditor 或新建 Lyrics。
 //
 // fileName / fileNameOrder 用于文件名兜底元数据（ROADMAP 6.1）：
 // 解析入口从路径捕获文件名，bestTitle()/bestArtist() 在调用时懒推断。
@@ -66,30 +68,38 @@ public class Lyrics {
     public let meta: LyricMeta
     public let lines: ArrayList<LyricLine>
     public let enhanced: Bool
-    private let starts: Array<Int64> // 缓存时间戳供 indexAt 二分
     private let fileName: ?String // 原始文件路径（可选）
     private let fileNameOrder: FileNameOrder // 文件名切分顺序约定
 
     public init(meta: LyricMeta, lines: ArrayList<LyricLine>, fileName!: ?String = None,
         fileNameOrder!: FileNameOrder = FileNameOrder.TitleFirst) {
-        // 按 start 升序稳定排序，保证同时间行的原始顺序稳定
-        sort(lines, by: {a: LyricLine, b: LyricLine => a.start.compare(b.start)}, stable: true)
+        // 防御性拷贝：不修改调用方传入的列表（此前会原地排序调用方列表）。
+        // 按 start 升序稳定排序，保证同时间行的原始顺序稳定。
+        let sorted = ArrayList<LyricLine>(lines)
+        sort(sorted, by: {a: LyricLine, b: LyricLine => a.start.compare(b.start)}, stable: true)
         this.meta = meta
-        this.lines = lines
+        this.lines = sorted
         // enhanced：任一行是增强格式
         var anyEnhanced = false
-        for (line in lines) {
+        for (line in sorted) {
             if (line.isEnhanced()) {
                 anyEnhanced = true
                 break
             }
         }
         this.enhanced = anyEnhanced
-        // 缓存 starts 数组供 indexAt 二分
-        let startsList = ArrayList<Int64>(lines.size, {i => lines[i].start})
-        this.starts = startsList.toArray()
         this.fileName = fileName
         this.fileNameOrder = fileNameOrder
+    }
+
+    // 解析入口捕获的原始文件路径（可能为 None）。
+    public func sourceFileName(): ?String {
+        return this.fileName
+    }
+
+    // 文件名兜底切分顺序约定。
+    public func sourceFileNameOrder(): FileNameOrder {
+        return this.fileNameOrder
     }
 
     // 最佳歌名：优先取 meta.title，回落文件名推断（ROADMAP 6.1.1）。
@@ -118,9 +128,23 @@ public class Lyrics {
 
     // 给定播放位置（毫秒），返回当前行索引（最后一个 start <= timeMs 的行）。
     // 无匹配（数组为空或 timeMs 早于首行）返回 None。
-    // O(log n)。
+    // O(log n)，直接对 lines 二分查找，不依赖额外缓存。
     public func indexAt(timeMs: Int64): ?Int64 {
-        return locateIndex(this.starts, timeMs)
+        let n = this.lines.size
+        if (n == 0 || this.lines[0].start > timeMs) {
+            return None
+        }
+        var lo = 0
+        var hi = n - 1
+        while (lo < hi) {
+            let mid = (lo + hi + 1) / 2
+            if (this.lines[mid].start <= timeMs) {
+                lo = mid
+            } else {
+                hi = mid - 1
+            }
+        }
+        return Some(Int64(lo))
     }
 
     // 逐字定位：给定播放位置（毫秒），返回当前行索引和当前字索引。
@@ -179,7 +203,7 @@ public class Lyrics {
     }
 
     // 对当前所有行平移 deltaMs 毫秒，返回新列表。
-    // 不修改原 lines；负值截断为 0。words 做拷贝以避免引用共享。
+    // 不修改原 lines；负值截断为 0。行时间与逐字时间同步平移。
     // 用途：用户在解析结果基础上做二次时间校准。
     public func applyOffset(deltaMs: Int64): ArrayList<LyricLine> {
         let result = ArrayList<LyricLine>()
@@ -190,7 +214,17 @@ public class Lyrics {
             } else {
                 newStart
             }
-            result.add(LyricLine(clamped, line.text, ArrayList<LyricWord>(line.words)))
+            let newWords = ArrayList<LyricWord>()
+            for (word in line.words) {
+                let ws = word.start + deltaMs
+                let wClamped = if (ws < 0) {
+                    Int64(0)
+                } else {
+                    ws
+                }
+                newWords.add(LyricWord(wClamped, word.text))
+            }
+            result.add(LyricLine(clamped, line.text, newWords))
         }
         return result
     }

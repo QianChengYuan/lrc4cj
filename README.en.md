@@ -2,7 +2,7 @@
 
 > LRC / SRT lyrics and subtitle parser library for the Cangjie language.
 
-**Current version: v0.9.0** (v0.1.0 - v0.7.0 published; v0.8.0 / v0.9.0 pending release) | Cangjie SDK 1.1.0 LTS
+**Current version: v0.9.1** (v0.1.0 - v0.7.0 published; v0.8.0 / v0.9.0 / v0.9.1 pending release) | Cangjie SDK 1.1.0 LTS
 
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 
@@ -21,13 +21,13 @@ A third-party library that exercises Cangjie's **package organization, struct/en
 - **Encoding output (v0.6.0)**: `encodeText(text, charsetName!)` produces bytes in any charset4cj encoding (gbk / gb18030 / utf-16le / big5 / shift_jis ...); `serializeBytes(...)` yields format+encoding bytes in one call; CLI `--encoding gbk` writes GBK output directly
 - **Automatic encoding detection (v0.7.0)**: `detectEncoding` / `decodeText(data, autoDetect: true)` — BOM + UTF-8 validation + UTF-16 NUL heuristic + replacement-character scoring
 - **Encoding input (v0.7.0)**: `decodeWithCharset` decodes UTF-16LE/BE (BOM stripped automatically), Big5, Shift_JIS, GBK, etc.; CLI `--input-encoding <name|auto>`
-- BOM detection + UTF-8 validation; strict mode (default) still reports UTF-16 BOM with conversion guidance
+- BOM detection + UTF-8 validation; parsers auto-detect UTF-16/Big5/Shift_JIS input, while strict `decodeText` (default) still reports UTF-16 BOM with conversion guidance
 - **Fault-tolerant parsing**: `[00:01]` (no fraction), negative timestamps clamped to 0, seconds ≥60 computed by value
 - **Error position info**: `ParseError` carries `ErrorPosition` (line, column, byte offset)
 - **Lyrics editor API**: `LyricsEditor` chained editing (add/remove/merge/split/offset/scale/sort/deduplicate)
 - **Builder pattern**: `LyricsBuilder` for fluent construction
 - **JSON / CSV / plain text export**: `exportJson` / `exportCsv` / `exportPlainText`
-- **Streaming parsing**: `parseLrcStream` / `parseSrtStream` / `parseWebVttStream` line-by-line callback, O(single-line buffer)
+- **Streaming parsing**: `parseLrcStream` / `parseSrtStream` / `parseWebVttStream` line-by-line callback; LRC is O(single-line buffer), SRT/WebVTT is O(single cue block)
 - **Word-level positioning**: `Lyrics.locateWord(timeMs)` returns line+word index, `currentWord()` convenience
 - **Player synchronizer**: `LyricsSynchronizer` with `onLineChange` / `onWordChange` event callbacks
 - **Bilingual lyrics pairing**: `pairBilingual()` pairs same-timestamp lines as original+translation
@@ -90,13 +90,14 @@ main() {
 |----------|:---------:|-------|
 | UTF-8 | ✅ | Default, with BOM detection |
 | GBK / GB18030 | ✅ | Auto-fallback on UTF-8 failure (`fallbackGbk: true`), via charset4cj |
-| UTF-16LE/BE | ❌ | Reports error with conversion guidance |
+| UTF-16LE/BE | ✅ (auto-detect in parsers, v0.9.1) | BOM recognized; no-BOM detected via NUL ratio; `decodeWithCharset` strips BOM; strict `decodeText` still errors by default |
+| Big5 / Shift_JIS | ✅ (auto-detect in parsers, v0.9.1) | Via `decodeWithCharset` / `autoDetect: true` |
 
 ## Build / Test
 
 ```bash
 cjpm build          # Build
-cjpm test           # Run 188+ unit tests
+cjpm test           # Run 291 unit tests
 ```
 
 See [docs/BUILD.md](docs/BUILD.md) for detailed instructions.

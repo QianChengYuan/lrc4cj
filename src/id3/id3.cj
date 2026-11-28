@@ -59,7 +59,8 @@ public func parseId3LyricsBytes(data: Array<UInt8>): ?Id3Lyrics {
         } else {
             bigEndianInt(data, offset + idLen, 3)
         }
-        if (frameSize <= 0 || offset + headerLen + frameSize > data.size) {
+        // 帧体不得越过标签边界（frameEnd），否则说明是伪造/损坏帧
+        if (frameSize <= 0 || offset + headerLen + frameSize > frameEnd) {
             return None
         }
         if (id == "USLT" || id == "ULT") {

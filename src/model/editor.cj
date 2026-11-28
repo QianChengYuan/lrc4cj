@@ -16,18 +16,31 @@ import std.sort.*
 //       .offset(500)           // 全体 +500ms
 //       .deduplicate()         // 去重
 //       .build()
+//
+// 说明：构造时深拷贝 meta（含 extra）并继承原 Lyrics 的 fileName/fileNameOrder，
+// 编辑过程不会修改原对象。
 public class LyricsEditor {
     private var meta: LyricMeta
     private let lines: ArrayList<LyricLine>
     private var fileName: ?String
     private var fileNameOrder: FileNameOrder
 
-    // 从 Lyrics 构造编辑器，拷贝 lines 避免修改原对象。
+    // 从 Lyrics 构造编辑器，深拷贝 meta 与 lines，不修改原对象。
     public init(lyrics: Lyrics) {
-        this.meta = lyrics.meta
+        let copied = LyricMeta()
+        copied.title = lyrics.meta.title
+        copied.artist = lyrics.meta.artist
+        copied.album = lyrics.meta.album
+        copied.author = lyrics.meta.author
+        copied.offset = lyrics.meta.offset
+        copied.length = lyrics.meta.length
+        for ((k, v) in lyrics.meta.extra) {
+            copied.extra[k] = v
+        }
+        this.meta = copied
         this.lines = ArrayList<LyricLine>(lyrics.lines)
-        this.fileName = None
-        this.fileNameOrder = FileNameOrder.TitleFirst
+        this.fileName = lyrics.sourceFileName()
+        this.fileNameOrder = lyrics.sourceFileNameOrder()
     }
 
     // ── 增删改行 ──
@@ -67,19 +80,36 @@ public class LyricsEditor {
     }
 
     // 修改指定行的文本。
+    // 文本变化后原有逐字时间无法可靠对应，words 被清空（该行退化为整行时间轴）。
     public func updateLineText(index: Int64, text: String): LyricsEditor {
         if (index >= 0 && index < lines.size) {
             let old = lines[index]
-            lines[index] = LyricLine(old.start, text, old.words)
+            let words = if (text == old.text) {
+                old.words
+            } else {
+                ArrayList<LyricWord>()
+            }
+            lines[index] = LyricLine(old.start, text, words)
         }
         return this
     }
 
-    // 修改指定行的起始时间。
+    // 修改指定行的起始时间。逐字时间按相同差值平移，保持行内相对时序。
     public func updateLineStart(index: Int64, start: Int64): LyricsEditor {
         if (index >= 0 && index < lines.size) {
             let old = lines[index]
-            lines[index] = LyricLine(start, old.text, old.words)
+            let delta = start - old.start
+            let newWords = ArrayList<LyricWord>()
+            for (word in old.words) {
+                let ws = word.start + delta
+                let clamped = if (ws < 0) {
+                    Int64(0)
+                } else {
+                    ws
+                }
+                newWords.add(LyricWord(clamped, word.text))
+            }
+            lines[index] = LyricLine(start, old.text, newWords)
         }
         return this
     }
@@ -87,11 +117,16 @@ public class LyricsEditor {
     // ── 合并 ──
 
     // 合并相邻两行（index 和 index+1），文本拼接，时间取第一行。
+    // 逐字序列按行顺序拼接，保持 words 与合并后文本一致。
     public func mergeLines(index: Int64): LyricsEditor {
         if (index >= 0 && index + 1 < lines.size) {
             let first = lines[index]
             let second = lines[index + 1]
-            lines[index] = LyricLine(first.start, first.text + second.text, first.words)
+            let mergedWords = ArrayList<LyricWord>(first.words)
+            for (word in second.words) {
+                mergedWords.add(word)
+            }
+            lines[index] = LyricLine(first.start, first.text + second.text, mergedWords)
             lines.remove(at: index + 1)
         }
         return this
@@ -100,6 +135,8 @@ public class LyricsEditor {
     // ── 拆分 ──
 
     // 在指定行的文本位置拆分为两行，第二行时间与原行相同。
+    // 拆分后左右两行均清空 words（逐字时间无法按字符位置可靠切分），
+    // 避免 words 与 text 失配导致序列化丢文本。
     public func splitLine(index: Int64, pos: Int64): LyricsEditor {
         if (index >= 0 && index < lines.size) {
             let line = lines[index]
@@ -120,7 +157,7 @@ public class LyricsEditor {
                 }
                 let leftText = String(leftRunes.toArray())
                 let rightText = String(rightRunes.toArray())
-                lines[index] = LyricLine(line.start, leftText, line.words)
+                lines[index] = LyricLine(line.start, leftText, ArrayList<LyricWord>())
                 lines.add(LyricLine(line.start, rightText, ArrayList<LyricWord>()), at: index + 1)
             }
         }
@@ -129,7 +166,7 @@ public class LyricsEditor {
 
     // ── 偏移 ──
 
-    // 所有行平移 deltaMs 毫秒，负值截断为 0。
+    // 所有行平移 deltaMs 毫秒，负值截断为 0。行时间与逐字时间同步平移。
     public func offset(deltaMs: Int64): LyricsEditor {
         var i = 0
         while (i < lines.size) {
@@ -140,17 +177,32 @@ public class LyricsEditor {
             } else {
                 newStart
             }
-            lines[i] = LyricLine(clamped, line.text, line.words)
+            lines[i] = LyricLine(clamped, line.text, shiftWords(line.words, deltaMs))
             i += 1
         }
         return this
     }
 
+    // 逐字时间整体平移并按 0 截断。
+    private func shiftWords(words: ArrayList<LyricWord>, deltaMs: Int64): ArrayList<LyricWord> {
+        let result = ArrayList<LyricWord>()
+        for (word in words) {
+            let ws = word.start + deltaMs
+            let clamped = if (ws < 0) {
+                Int64(0)
+            } else {
+                ws
+            }
+            result.add(LyricWord(clamped, word.text))
+        }
+        return result
+    }
+
     // ── 缩放 ──
 
-    // 时间缩放：所有行 start = start * numerator / denominator。
-    // 如 scale(1, 2) 为半速（时间 ×2），scale(2, 1) 为倍速（时间 ×0.5）。
-    // 用整数比避免浮点精度问题。
+    // 时间缩放：所有行 start = start * numerator / denominator（整数运算，截断）。
+    // scaleTime(1, 2) 时间减半（对应播放速度 ×2）；scaleTime(2, 1) 时间加倍（播放速度 ×0.5）。
+    // 逐字时间按相同比例缩放。
     public func scaleTime(numerator: Int64, denominator: Int64): LyricsEditor {
         if (denominator == 0) {
             return this
@@ -164,7 +216,17 @@ public class LyricsEditor {
             } else {
                 newStart
             }
-            lines[i] = LyricLine(clamped, line.text, line.words)
+            let newWords = ArrayList<LyricWord>()
+            for (word in line.words) {
+                let ws = word.start * numerator / denominator
+                let wClamped = if (ws < 0) {
+                    Int64(0)
+                } else {
+                    ws
+                }
+                newWords.add(LyricWord(wClamped, word.text))
+            }
+            lines[i] = LyricLine(clamped, line.text, newWords)
             i += 1
         }
         return this

@@ -5,19 +5,22 @@
 package lrc4cj.core
 
 import std.collection.*
+import std.sort.*
 import lrc4cj.model.*
 
 // 将 Lyrics 导出为 JSON 字符串。
 //
 // 输出格式：
 // {
-//   "meta": { "title": "...", "artist": "...", "album": "...", "author": "...", "offset": 0, "length": 0 },
+//   "meta": { "title": "...", "artist": "...", "album": "...", "author": "...", "offset": 0, "length": 0,
+//             "extra": { "re": "..." } },
 //   "enhanced": false,
 //   "lines": [
-//     { "start": 12460, "text": "..." },
+//     { "start": 12460, "text": "...", "words": [ { "start": 12460, "text": "..." } ] },
 //     ...
 //   ]
 // }
+// extra 按 key 排序；words 对普通行为空数组。
 public func exportJson(lyrics: Lyrics): String {
     let sb = StringBuilder()
     sb.append("{\n")
@@ -29,7 +32,28 @@ public func exportJson(lyrics: Lyrics): String {
     sb.append("    \"album\": \"${jsonEscape(meta.album)}\",\n")
     sb.append("    \"author\": \"${jsonEscape(meta.author)}\",\n")
     sb.append("    \"offset\": ${meta.offset},\n")
-    sb.append("    \"length\": ${meta.length}\n")
+    sb.append("    \"length\": ${meta.length},\n")
+    // extra：排序后输出，保证结果稳定
+    let extras = ArrayList<(String, String)>()
+    for ((k, v) in meta.extra) {
+        extras.add((k, v))
+    }
+    sort(extras, by: {a: (String, String), b: (String, String) => a[0].compare(b[0])}, stable: true)
+    if (extras.isEmpty()) {
+        sb.append("    \"extra\": {}\n")
+    } else {
+        sb.append("    \"extra\": {\n")
+        var k = 0
+        while (k < extras.size) {
+            sb.append("      \"${jsonEscape(extras[k][0])}\": \"${jsonEscape(extras[k][1])}\"")
+            if (k + 1 < extras.size) {
+                sb.append(",")
+            }
+            sb.append("\n")
+            k += 1
+        }
+        sb.append("    }\n")
+    }
     sb.append("  },\n")
     // enhanced
     sb.append("  \"enhanced\": ${lyrics.enhanced},\n")
@@ -43,7 +67,17 @@ public func exportJson(lyrics: Lyrics): String {
         var i = 0
         while (i < lines.size) {
             let line = lines[i]
-            sb.append("    { \"start\": ${line.start}, \"text\": \"${jsonEscape(line.text)}\" }")
+            sb.append("    { \"start\": ${line.start}, \"text\": \"${jsonEscape(line.text)}\", \"words\": [")
+            var j = 0
+            while (j < line.words.size) {
+                let w = line.words[j]
+                sb.append("{ \"start\": ${w.start}, \"text\": \"${jsonEscape(w.text)}\" }")
+                if (j + 1 < line.words.size) {
+                    sb.append(", ")
+                }
+                j += 1
+            }
+            sb.append("] }")
             if (i + 1 < lines.size) {
                 sb.append(",")
             }

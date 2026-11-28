@@ -23,10 +23,10 @@ import lrc4cj.encoding.decodeText
 public class AssParser <: DocumentParser<Lyrics> {
     public init() {}
 
-    // 从文件解析：读字节 → 解码（GBK 回落）→ parseText
+    // 从文件解析：读字节 → 解码（自动检测编码，GBK 回落）→ parseText
     public func parse(path: String): Lyrics {
         let bytes = readAllBytes(path)
-        let text = decodeText(bytes, fallbackGbk: true)
+        let text = decodeText(bytes, fallbackGbk: true, autoDetect: true)
         return parseText(text, fileName: Some(path))
     }
 

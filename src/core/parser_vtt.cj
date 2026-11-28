@@ -15,10 +15,10 @@ import lrc4cj.encoding.decodeText
 public class WebVttParser <: DocumentParser<Lyrics> {
     public init() {}
 
-    // 从文件解析：读字节 → 解码（GBK 回落）→ parseText
+    // 从文件解析：读字节 → 解码（自动检测编码，GBK 回落）→ parseText
     public func parse(path: String): Lyrics {
         let bytes = readAllBytes(path)
-        let text = decodeText(bytes, fallbackGbk: true)
+        let text = decodeText(bytes, fallbackGbk: true, autoDetect: true)
         return parseText(text, fileName: Some(path))
     }
 
@@ -27,7 +27,9 @@ public class WebVttParser <: DocumentParser<Lyrics> {
     }
 
     // 从文本解析。
-    // 按空行分块：首块须为 "WEBVTT" 头，后续块为 cue / NOTE / STYLE。
+    // 按空行分块：首块通常为 "WEBVTT" 头，后续块为 cue / NOTE / STYLE。
+    // 容错：WEBVTT 头与首个 cue 之间缺少空行时，头与 cue 同块，
+    // 此时仍在本块内查找 "-->" 时间行并解析，避免吞掉首条字幕。
     // fileName：可选的文件路径，用于 bestTitle()/bestArtist() 兜底推断。
     public func parseText(text: String, fileName!: ?String = None): Lyrics {
         let meta = LyricMeta()
@@ -41,10 +43,9 @@ public class WebVttParser <: DocumentParser<Lyrics> {
             }
             if (firstBlock) {
                 firstBlock = false
-                // 首块须以 "WEBVTT" 开头；否则仍尝试解析（容错）
-                if (!block[0].startsWith("WEBVTT")) {
-                    parseCueBlock(block, lines)
-                }
+                // 首块可能只有头，也可能头与首条 cue 同块（无空行）。
+                // parseCueBlock 会自行定位 "-->" 行，无时间行则安全跳过。
+                parseCueBlock(block, lines)
                 continue
             }
             // NOTE 块跳过

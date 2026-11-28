@@ -10,9 +10,41 @@
 
 ---
 
-## [未发布]
+## [未发布]（0.9.1）
 
-暂无。
+### Fixed
+
+- **LRC offset 二次平移**：解析 `[offset:N]` 时已把 N 加到行/逐字时间，`serializeLrc` 又输出 `[offset:N]`，
+  导致 `parse → serialize → parse` 时间翻倍。现序列化写回原始时间（行/词时间减 N）并保留标签，往返时间不变。
+- **增强 LRC 文本丢失**：`serializeLrc` 只输出 `words`，丢弃 `<time>` 之前的普通文本前缀；现按
+  `line.text.endsWith(words) 拼接` 还原前缀，失配时退化为纯文本行，保证文本不丢。
+- **`Lyrics` 缓存与可变 `lines` 不一致**：删除构造时缓存的 `starts` 数组，`indexAt` 直接对 `lines` 二分；
+  构造改为复制传入列表再排序，不再原地修改调用方列表，也不会因外部 `lines` 变动而越界崩溃。
+- **WebVTT 首块被吞**：`WEBVTT` 头与首条 cue 之间缺少空行时整块被跳过；普通与流式解析均已修复。
+- **解析器编码行为不一致**：`detectFormat` 会自动检测 UTF-16/Big5/Shift_JIS，但各 `parse` 只做 GBK 回落并抛错；
+  六个解析器的 `parse` 统一启用 `autoDetect: true`。
+- **`LyricsEditor` 污染原对象**：构造改为深拷贝 `meta`（含 `extra`）并继承 `fileName` / `fileNameOrder`，
+  编辑不再修改原 `Lyrics`，`build()` 后文件名兜底仍可用。
+- **同步器跨行漏字回调**：行切换时未重置 `lastWordIdx`，新行首字索引与旧值相同时不触发 `onWordChange`；已重置。
+- **Builder.offset 与解析语义冲突**：`build()` 现把 offset 加到所有行/逐字时间，同时保留标签供序列化。
+- **`updateLineText` / `mergeLines` / `splitLine` 的 words 与 text 失配**：改文本清空 words、合并拼接 words、
+  拆分清空 words；`updateLineStart` / `offset` / `scaleTime` 同步平移/缩放逐字时间。
+- **`parseFileName` 误截含点标题**：扩展名改为白名单剥离，`"Mr. Blue Sky"` 不再变成 `"Mr"`。
+- **`detectFormat` 不支持无小数 LRC 且 `-->` 优先**：新增 `[mm:ss]` 识别，LRC 判定先于 `-->`。
+- **ID3 帧越过标签边界**：帧大小校验改用 `frameEnd` 而非文件末尾。
+- **`exportJson` 丢元数据/逐字信息**：补 `meta.extra`（按 key 排序）与每行 `words`。
+- **`meta.extra` 序列化顺序不稳定**：`serializeLrc` 按 key 排序输出。
+
+### Changed
+
+- 字幕流式解析（SRT / WebVTT）改为逐块处理，文档内存契约订正为 O(单个字幕块)；LRC 仍为 O(单行缓冲)。
+- `Lyrics` 新增 `sourceFileName()` / `sourceFileNameOrder()` 只读访问器。
+- 文档订正：`scaleTime` 方向（`scaleTime(1,2)` 使时间减半）、Editor 不可变性、UTF-16 探测行为、流式内存契约。
+- `cjpm.toml` / `README` 版本号 0.9.0 → 0.9.1；子包清单补 `async` / `id3` / `plugin`。
+
+### Tests
+
+- 新增 `src/test/regression_test.cj`（17 例），覆盖上述回归；总数 274 → 291，全部通过。
 
 ## [0.9.0] - 2026-11-28（待发布）
 

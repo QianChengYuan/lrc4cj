@@ -49,6 +49,8 @@ public enum LyricFormat <: Equatable<LyricFormat> & ToString {
 
 // LRC 特征：行内含 [mm:ss.xx] 时间标签（ASCII 结构，正则安全）
 private let LRC_HINT = Regex(#"\[\d{1,3}:\d{1,2}[.:]\d{1,3}\]"#)
+// LRC 特征（无小数）：[mm:ss]
+private let LRC_HINT_NOFRAC = Regex(#"\[\d{1,3}:\d{1,2}\]"#)
 // SMI 特征：<SAMI 根标签（大小写不敏感）
 private let SMI_HINT = Regex(#"<[Ss][Aa][Mm][Ii]\b"#)
 // TTML 特征：<tt 根标签（可带 tt: 前缀），且含 begin 属性
@@ -63,28 +65,32 @@ public interface DocumentParser<T> {
 }
 
 // 探测字节流的歌词/字幕格式。
-// 编码问题（UTF-16 BOM、非法 UTF-8）不抛异常，返回 Unknown；
-// 调用方如需严格解码应使用 LrcParser/SrtParser.parse，那里会抛 EncodingError。
+// 内部对非法 UTF-8 / UTF-16 BOM 使用自动编码检测，仅当完全无法解码时返回 Unknown；
+// 解析器 parse 已同步启用 autoDetect，因此探测成功的格式通常可直接解析。
 public func detectFormat(content: Array<UInt8>): LyricFormat {
     let text = match (decodeTextCatch(content)) {
         case Some(t) => t
         case None => return LyricFormat.Unknown
     }
-    // SRT 特征：含 "-->"
-    if (text.contains("-->")) {
-        // WebVTT 特征：首行以 "WEBVTT" 开头
-        let firstLine = match (text.lines().iterator().next()) {
-            case Some(line) => line.trimAscii()
-            case None => ""
-        }
-        if (firstLine.startsWith("WEBVTT")) {
-            return LyricFormat.WebVtt
-        }
-        return LyricFormat.Srt
+    // WebVTT 特征：首行以 "WEBVTT" 开头（须先于 LRC/SRT 判定）
+    let firstLine = match (text.lines().iterator().next()) {
+        case Some(line) => line.trimAscii()
+        case None => ""
     }
-    // LRC 特征：含 [mm:ss.xx] 时间标签
+    if (firstLine.startsWith("WEBVTT")) {
+        return LyricFormat.WebVtt
+    }
+    // LRC 特征：含 [mm:ss.xx] 或 [mm:ss] 时间标签。
+    // 先于 "-->" 判定：LRC 正文里出现 "-->" 时不应被误判为 SRT。
     if (let Some(_) <- LRC_HINT.find(text)) {
         return LyricFormat.Lrc
+    }
+    if (let Some(_) <- LRC_HINT_NOFRAC.find(text)) {
+        return LyricFormat.Lrc
+    }
+    // SRT 特征：含 "-->"
+    if (text.contains("-->")) {
+        return LyricFormat.Srt
     }
     // ASS/SSA 特征：含 [Script Info] 区段头
     if (text.contains("[Script Info]")) {

@@ -127,15 +127,17 @@ public class LyricMeta {
 
 ### `Lyrics`（class）
 
-解析结果。构造时对 `lines` 按 `start` 升序稳定排序，并缓存时间戳数组供 `indexAt` 二分查找。
+解析结果。构造时把传入的 `lines` **复制一份**并按 `start` 升序稳定排序（不修改调用方传入的列表）；`indexAt` 直接对 `lines` 二分查找，不再单独缓存时间戳数组。
 
 | 成员 | 类型 | 说明 |
 |---|---|---|
 | `meta` | `LyricMeta` | 元数据（let 引用，不可替换但可修改其 var 字段） |
-| `lines` | `ArrayList<LyricLine>` | 已按 `start` 升序排列 |
+| `lines` | `ArrayList<LyricLine>` | 已按 `start` 升序排列的副本 |
 | `enhanced` | `Bool` | 任一行是增强格式即为 true |
 
-> `fileName` / `fileNameOrder` 为私有字段，由解析器从文件路径自动填充，供 `bestTitle()` / `bestArtist()` 懒推断使用。`parseText` / `parsePlain` 可通过 `fileName!` 命名参数显式传入。
+> `fileName` / `fileNameOrder` 为私有字段，由解析器从文件路径自动填充，供 `bestTitle()` / `bestArtist()` 懒推断使用，可用 `sourceFileName()` / `sourceFileNameOrder()` 只读访问。`parseText` / `parsePlain` 可通过 `fileName!` 命名参数显式传入。
+>
+> ⚠️ `lines` 仍是可变 `ArrayList`：外部 `add` / `remove` / `sort` 会破坏"按 start 升序"的约定，此后 `indexAt` 结果不再可靠。需要修改请通过 `LyricsEditor` 或新建 `Lyrics`。
 
 | 方法 | 签名 | 说明 |
 |---|---|---|
@@ -144,7 +146,9 @@ public class LyricMeta {
 | `indexAt` | `func indexAt(timeMs: Int64): ?Int64` | 返回最后一个 `start <= timeMs` 的行索引；无匹配返回 `None`。O(log n) |
 | `locateWord` | `func locateWord(timeMs: Int64): ?WordPosition` | 逐字定位：返回当前行索引+当前字索引（v0.4.0 新增） |
 | `currentWord` | `func currentWord(timeMs: Int64): ?LyricWord` | 便捷获取当前正在高亮的字（v0.4.0 新增） |
-| `applyOffset` | `func applyOffset(deltaMs: Int64): ArrayList<LyricLine>` | 对所有行平移 `deltaMs` 毫秒，返回新列表（不修改原 `lines`，负值截断 0） |
+| `applyOffset` | `func applyOffset(deltaMs: Int64): ArrayList<LyricLine>` | 对所有行与逐字时间平移 `deltaMs` 毫秒，返回新列表（不修改原 `lines`，负值截断 0） |
+| `sourceFileName` | `func sourceFileName(): ?String` | 解析入口捕获的原始文件路径（v0.9.1 新增） |
+| `sourceFileNameOrder` | `func sourceFileNameOrder(): FileNameOrder` | 文件名兜底切分顺序约定（v0.9.1 新增） |
 
 ```cangjie
 public class Lyrics {
@@ -159,6 +163,8 @@ public class Lyrics {
     public func locateWord(timeMs: Int64): ?WordPosition
     public func currentWord(timeMs: Int64): ?LyricWord
     public func applyOffset(deltaMs: Int64): ArrayList<LyricLine>
+    public func sourceFileName(): ?String
+    public func sourceFileNameOrder(): FileNameOrder
 }
 ```
 
@@ -289,7 +295,7 @@ public func parseFileName(
 从文件路径推断 `title` / `artist`。纯函数，无副作用，可独立使用。
 
 **处理流程**：
-1. 提取文件名（剥离目录路径与扩展名）
+1. 提取文件名（剥离目录路径与扩展名）——扩展名仅按白名单剥离（`.lrc/.srt/.vtt/.ass/.ssa/.smi/.sami/.ttml/.dfxp/.txt/.json/.csv` 及常见音视频扩展名，大小写不敏感），`"Mr. Blue Sky"` 这类含点标题不再被误截断（v0.9.1 修复）
 2. 剥离音轨序号前缀（如 `"01 - "`、`"[04] "`，可关闭）
 3. `NoSplit` 或空文件名 → 整体作为 `title`，`artist` 留空
 4. 按分隔符优先级依次尝试：出现恰好 1 次 → 切分；0 次或 ≥2 次 → 跳过
@@ -349,7 +355,7 @@ public func parseFileName(
 
 链式编辑 API，从现有 `Lyrics` 构造，支持增删改行、合并、拆分、偏移、缩放、排序、去重等操作，最终 `build()` 返回新的 `Lyrics`。
 
-> **设计模式**：Builder 变体。编辑过程中操作内部可变副本，**不修改原 `Lyrics` 的 `lines`**（原对象保持不可变）。
+> **设计模式**：Builder 变体。构造时**深拷贝** `meta`（含 `extra`）与 `lines`，并继承原 `Lyrics` 的 `fileName` / `fileNameOrder`；编辑过程不会修改原 `Lyrics` 任何字段。
 
 ```cangjie
 public class LyricsEditor {
@@ -376,15 +382,15 @@ let edited = LyricsEditor(lyrics)
 | `insertLine` | `func insertLine(index: Int64, start: Int64, text: String): LyricsEditor` | 在指定位置插入一行（越界静默忽略） |
 | `removeLineAt` | `func removeLineAt(index: Int64): LyricsEditor` | 删除指定索引的行（越界静默忽略） |
 | `removeEmptyLines` | `func removeEmptyLines(): LyricsEditor` | 删除所有文本为空的行 |
-| `updateLineText` | `func updateLineText(index: Int64, text: String): LyricsEditor` | 修改指定行的文本 |
-| `updateLineStart` | `func updateLineStart(index: Int64, start: Int64): LyricsEditor` | 修改指定行的起始时间 |
+| `updateLineText` | `func updateLineText(index: Int64, text: String): LyricsEditor` | 修改指定行的文本；文本变化时清空该行 `words`（逐字时间无法自动映射） |
+| `updateLineStart` | `func updateLineStart(index: Int64, start: Int64): LyricsEditor` | 修改指定行的起始时间；`words` 按相同差值平移 |
 
 #### 合并 / 拆分
 
 | 方法 | 签名 | 说明 |
 |---|---|---|
-| `mergeLines` | `func mergeLines(index: Int64): LyricsEditor` | 合并 `index` 和 `index+1` 行，文本拼接，时间取第一行 |
-| `splitLine` | `func splitLine(index: Int64, pos: Int64): LyricsEditor` | 在指定行的字符位置 `pos` 拆分为两行，第二行时间与原行相同 |
+| `mergeLines` | `func mergeLines(index: Int64): LyricsEditor` | 合并 `index` 和 `index+1` 行，文本与 `words` 按顺序拼接，时间取第一行 |
+| `splitLine` | `func splitLine(index: Int64, pos: Int64): LyricsEditor` | 在指定行的字符位置 `pos` 拆分为两行，第二行时间与原行相同；两行 `words` 均被清空（逐字时间无法按字符位置可靠切分） |
 
 > `splitLine` 的 `pos` 按 Rune（字符）计数，非字节索引。
 
@@ -392,10 +398,10 @@ let edited = LyricsEditor(lyrics)
 
 | 方法 | 签名 | 说明 |
 |---|---|---|
-| `offset` | `func offset(deltaMs: Int64): LyricsEditor` | 所有行平移 `deltaMs` 毫秒，负值截断为 0 |
-| `scaleTime` | `func scaleTime(numerator: Int64, denominator: Int64): LyricsEditor` | 时间缩放 `start = start * numerator / denominator`，用整数比避免浮点精度 |
+| `offset` | `func offset(deltaMs: Int64): LyricsEditor` | 所有行与逐字时间平移 `deltaMs` 毫秒，负值截断为 0 |
+| `scaleTime` | `func scaleTime(numerator: Int64, denominator: Int64): LyricsEditor` | 时间缩放 `start = start * numerator / denominator`（行与逐字时间同步），用整数比避免浮点精度 |
 
-> `scaleTime(1, 2)` 为半速（时间 ×2），`scaleTime(2, 1)` 为倍速（时间 ×0.5）。`denominator == 0` 静默忽略。
+> `scaleTime(1, 2)` 使时间减半（对应播放速度 ×2）；`scaleTime(2, 1)` 使时间加倍（对应播放速度 ×0.5）。`denominator == 0` 静默忽略。
 
 #### 排序 / 去重
 
@@ -445,7 +451,7 @@ let lyrics = LyricsBuilder()
 | `artist` | `func artist(value: String): LyricsBuilder` | 设置 `meta.artist` |
 | `album` | `func album(value: String): LyricsBuilder` | 设置 `meta.album` |
 | `author` | `func author(value: String): LyricsBuilder` | 设置 `meta.author` |
-| `offset` | `func offset(value: Int64): LyricsBuilder` | 设置 `meta.offset` |
+| `offset` | `func offset(value: Int64): LyricsBuilder` | 设置 `meta.offset`；`build()` 时把该值加到所有行/逐字时间上（与解析语义一致），并保留标签供序列化输出 |
 | `length` | `func length(value: Int64): LyricsBuilder` | 设置 `meta.length` |
 
 #### 添加行
@@ -542,7 +548,7 @@ sync.update(currentTimeMs)
 | 方法 | 签名 | 说明 |
 |---|---|---|
 | `onLineChange` | `func onLineChange(callback: (Int64, LyricLine) -> Unit): LyricsSynchronizer` | 设置行变化回调。参数：(行索引, 行对象)。仅在行索引变化时触发（首次命中某行时也会触发）。返回 `this` 支持链式 |
-| `onWordChange` | `func onWordChange(callback: (Int64, LyricWord) -> Unit): LyricsSynchronizer` | 设置字变化回调。参数：(行索引, 当前字)。仅在字索引变化时触发。非增强行不触发。返回 `this` 支持链式 |
+| `onWordChange` | `func onWordChange(callback: (Int64, LyricWord) -> Unit): LyricsSynchronizer` | 设置字变化回调。参数：(行索引, 当前字)。仅在字索引变化时触发。非增强行不触发。返回 `this` 支持链式。v0.9.1 起跨行时字索引自动重置，新行首字必定触发 |
 | `update` | `func update(timeMs: Int64): Unit` | 更新播放位置（毫秒），检测行/字变化并触发回调。无匹配时不触发回调但重置内部状态 |
 | `currentLineIndex` | `func currentLineIndex(): ?Int64` | 当前行索引（未到首行或空歌词返回 `None`） |
 | `reset` | `func reset(): Unit` | 重置同步器状态（下次 `update` 会重新触发回调） |
@@ -855,11 +861,13 @@ public enum LyricFormat <: Equatable<LyricFormat> {
 public func detectFormat(content: Array<UInt8>): LyricFormat
 ```
 
-探测字节流的歌词/字幕格式。编码问题（UTF-16 BOM、非法 UTF-8）不抛异常，返回 `Unknown`；调用方如需严格解码应使用 `LrcParser`/`SrtParser`/`WebVttParser`/`AssParser.parse`。
+探测字节流的歌词/字幕格式。内部对非法 UTF-8 / UTF-16 BOM 使用自动编码检测，仅当完全无法解码时返回 `Unknown`；各解析器的 `parse` 已同步启用 autoDetect，因此探测成功的文件通常可直接解析。
 
-- SRT 特征：含 `"-->"` 且首行非 `"WEBVTT"`
+判定顺序（v0.9.1 调整）：
+
 - WebVTT 特征：首行以 `"WEBVTT"` 开头
-- LRC 特征：含 `[mm:ss.xx]` 时间标签
+- LRC 特征：含 `[mm:ss.xx]` **或** `[mm:ss]` 时间标签（先于 `"-->"` 判定，避免歌词正文含 `-->` 时误判为 SRT）
+- SRT 特征：含 `"-->"` 且不满足上述条件
 - ASS/SSA 特征：含 `[Script Info]` 区段头（v0.4.0 新增）
 
 ### 解析器统一接口
@@ -1027,7 +1035,11 @@ public class TtmlParser <: DocumentParser<Lyrics> {
 public func serializeLrc(lyrics: Lyrics): String
 ```
 
-将 `Lyrics` 序列化为 LRC 文本。输出：元数据行 + `[mm:ss.cc]text` 行。增强行同时输出 `<mm:ss.cc>word` 逐字标记。
+将 `Lyrics` 序列化为 LRC 文本。输出：元数据行 + `[mm:ss.cc]text` 行。增强行输出 `<mm:ss.cc>word` 逐字标记，并保留 `<time>` 之前的普通文本前缀（v0.9.1 修复）；`words` 与 `text` 失配时退化为纯文本行，保证文本不丢失。
+
+> **offset 往返**（v0.9.1 修复）：解析时 `[offset:N]` 已加到行/词时间上，序列化时写回原始时间（减去 `N`）并保留 `[offset:N]` 标签，因此 `parse → serializeLrc → parse` 时间不变。
+>
+> `meta.extra` 按 key 排序输出，保证跨进程/多次序列化结果稳定。
 
 #### `serializeSrt`
 
@@ -1106,16 +1118,19 @@ public func exportJson(lyrics: Lyrics): String
 
 ```json
 {
-  "meta": { "title": "...", "artist": "...", "album": "...", "author": "...", "offset": 0, "length": 0 },
+  "meta": {
+    "title": "...", "artist": "...", "album": "...", "author": "...", "offset": 0, "length": 0,
+    "extra": { "re": "..." }
+  },
   "enhanced": false,
   "lines": [
-    { "start": 12460, "text": "..." },
+    { "start": 12460, "text": "...", "words": [ { "start": 12460, "text": "..." } ] },
     ...
   ]
 }
 ```
 
-> 手动构建 JSON 字符串，不依赖 `stdx.json`，保持轻量无额外依赖。字符串值经 JSON 转义（`"` / `\` / `\n` / `\r` / `\t`）。
+> v0.9.1 起输出 `meta.extra`（按 key 排序）与每行的 `words`（普通行为空数组）。手动构建 JSON 字符串，不依赖 `stdx.json`，保持轻量无额外依赖。字符串值经 JSON 转义（`"` / `\` / `\n` / `\r` / `\t`）。
 
 ### `exportCsv`
 
@@ -1139,7 +1154,7 @@ public func exportPlainText(lyrics: Lyrics): String
 
 流式解析：逐行回调，库**不持有全部行**。适用于大文件处理与低内存场景。
 
-> **内存契约**（ROADMAP 6.3）：流式模式下库只维护单行缓冲，内存为 **O(单行缓冲)**。不保证全局有序（调用方如需有序须自行排序）。不自动应用 `offset`（`offset` 标签可能在行之后出现，流式模式下行已通过回调发出）。返回 `LyricMeta` 供调用方后处理。
+> **内存契约**（v0.9.1 订正）：LRC 流式解析只维护单行缓冲，内存为 **O(单行缓冲)**；SRT / WebVTT 按空行分块流式处理，一次只保留当前字幕块，内存为 **O(单个字幕块)**。不保证全局有序（调用方如需有序须自行排序）。不自动应用 `offset`（`offset` 标签可能在行之后出现，流式模式下行已通过回调发出）。返回 `LyricMeta` 供调用方后处理。
 
 ### `parseLrcStream`
 

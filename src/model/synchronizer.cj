@@ -48,6 +48,9 @@ public class LyricsSynchronizer {
                 // 行变化检测
                 if (pos.lineIndex != this.lastLineIdx) {
                     this.lastLineIdx = pos.lineIndex
+                    // 跨行后字索引从头计，否则新行首字与上一行同索引时
+                    // wordIndex 不变会被误判为"未变化"，漏发 onWordChange。
+                    this.lastWordIdx = Int64(-1)
                     match (this.onLineChangeCb) {
                         case Some(cb) => cb(pos.lineIndex, this.lyrics.lines[pos.lineIndex])
                         case None => ()

@@ -92,13 +92,21 @@ func extractFileName(path: String): String {
     }
 }
 
-// 剥离文件扩展名（最后一个 . 之后的部分）。
-// 无扩展名时原样返回。
+// 剥离已知的媒体/歌词/字幕扩展名（大小写不敏感）。
+// 仅剥离白名单扩展名，避免把 "Mr. Blue Sky" 这类含点的标题误截断。
 func stripExtension(fileName: String): String {
-    match (fileName.lastIndexOf(".")) {
-        case Some(idx) => return fileName[0..idx]
-        case None => return fileName
+    let known = [
+        ".lrc", ".srt", ".vtt", ".ass", ".ssa", ".smi", ".sami", ".ttml", ".dfxp", ".txt",
+        ".json", ".csv", ".mp3", ".flac", ".m4a", ".ogg", ".wav", ".aac", ".opus", ".wma",
+        ".mp4", ".mkv", ".webm"
+    ]
+    let lower = fileName.toAsciiLower()
+    for (ext in known) {
+        if (lower.endsWith(ext)) {
+            return fileName[0..(fileName.size - ext.size)]
+        }
     }
+    return fileName
 }
 // 剥离音轨序号前缀。
 //

@@ -10,10 +10,10 @@ import lrc4cj.encoding.decodeText
 public class LrcParser <: DocumentParser<Lyrics> {
     public init() {}
 
-    // 从文件解析：读字节 → 解码（GBK 回落）→ parseText
+    // 从文件解析：读字节 → 解码（自动检测编码，GBK 回落）→ parseText
     public func parse(path: String): Lyrics {
         let bytes = readAllBytes(path)
-        let text = decodeText(bytes, fallbackGbk: true)
+        let text = decodeText(bytes, fallbackGbk: true, autoDetect: true)
         return parseText(text, fileName: Some(path))
     }
 
@@ -234,8 +234,9 @@ func substring(s: String, from: Int64, to: Int64): String {
     return s[from..to]
 }
 
-// 对 lines 原地应用 offset：每行 start += offset，负值截断为 0。
-// LyricLine 是 struct（let 成员不可变），构造新实例替换。
+// 对 lines 原地应用 offset：每行 start 与每个 word.start 均 += offset，负值截断为 0。
+// LyricLine 是 struct（let 成员不可变），构造新实例替换；words 复制后平移，
+// 保证行时间与逐字时间始终一致（否则开启 offset 后卡拉OK高亮会错位）。
 func applyOffsetToLines(lines: ArrayList<LyricLine>, offset: Int64): Unit {
     var i = 0
     while (i < lines.size) {
@@ -246,7 +247,17 @@ func applyOffsetToLines(lines: ArrayList<LyricLine>, offset: Int64): Unit {
         } else {
             newStart
         }
-        lines[i] = LyricLine(clamped, line.text, line.words)
+        let newWords = ArrayList<LyricWord>()
+        for (word in line.words) {
+            let ws = word.start + offset
+            let wClamped = if (ws < 0) {
+                Int64(0)
+            } else {
+                ws
+            }
+            newWords.add(LyricWord(wClamped, word.text))
+        }
+        lines[i] = LyricLine(clamped, line.text, newWords)
         i += 1
     }
 }

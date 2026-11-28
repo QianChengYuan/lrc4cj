@@ -1,8 +1,9 @@
 // 流式解析：逐行回调，库不持有全部行。
 // ROADMAP 3.4 / 6.3 P1：流式解析与大文件优化。
 //
-// 内存契约（ROADMAP 6.3 修正后）：
-// - 流式模式下库只维护单行缓冲，内存为 O(单行缓冲)
+// 内存契约：
+// - LRC：库只维护单行缓冲，内存为 O(单行缓冲)
+// - SRT / WebVTT：按空行分块流式处理，一次只保留当前字幕块，内存为 O(单个字幕块)
 // - 不保证全局有序（调用方如需有序须自行排序）
 // - 不自动应用 offset（offset 标签可能在行之后出现，流式模式下行已通过回调发出）
 //
@@ -43,45 +44,65 @@ public func parseLrcStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
     return meta
 }
 
-// SRT 流式解析：按空行分块，每块解析后通过 onLine 回调发出。
+// SRT 流式解析：逐行累积字幕块，遇到空行即解析并回调。
 // SRT 无元数据标签，返回空 LyricMeta。
 public func parseSrtStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta {
     let meta = LyricMeta()
     let normalized = normalizeLineEndings(text)
-    let blocks = splitByBlankLine(normalized)
-    for (block in blocks) {
-        if (block.isEmpty()) {
-            continue
+    var block = ArrayList<String>()
+    for (rawLine in normalized.lines()) {
+        let line = rawLine.trimAscii()
+        if (line.isEmpty()) {
+            if (!block.isEmpty()) {
+                parseSrtBlockStream(block, onLine)
+                block = ArrayList<String>()
+            }
+        } else {
+            block.add(line)
         }
+    }
+    if (!block.isEmpty()) {
         parseSrtBlockStream(block, onLine)
     }
     return meta
 }
 
-// WebVTT 流式解析：按空行分块，首块须为 "WEBVTT" 头。
-// NOTE / STYLE 块跳过。返回空 LyricMeta。
+// WebVTT 流式解析：逐行累积字幕块，遇到空行即解析并回调。
+// 首块可能包含 "WEBVTT" 头；头与首条 cue 之间缺少空行时，同块内仍会定位
+// "-->" 时间行并解析，不吞首条字幕。NOTE / STYLE 块跳过。返回空 LyricMeta。
 public func parseWebVttStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta {
     let meta = LyricMeta()
     let normalized = normalizeLineEndings(text)
-    let blocks = splitByBlankLine(normalized)
+    var block = ArrayList<String>()
     var firstBlock = true
-    for (block in blocks) {
-        if (block.isEmpty()) {
-            continue
-        }
-        if (firstBlock) {
-            firstBlock = false
-            if (!block[0].startsWith("WEBVTT")) {
-                parseVttBlockStream(block, onLine)
+    for (rawLine in normalized.lines()) {
+        let line = rawLine.trimAscii()
+        if (line.isEmpty()) {
+            if (!block.isEmpty()) {
+                handleVttStreamBlock(block, firstBlock, onLine)
+                firstBlock = false
+                block = ArrayList<String>()
             }
-            continue
+        } else {
+            block.add(line)
         }
-        if (block[0].startsWith("NOTE") || block[0].startsWith("STYLE")) {
-            continue
-        }
-        parseVttBlockStream(block, onLine)
+    }
+    if (!block.isEmpty()) {
+        handleVttStreamBlock(block, firstBlock, onLine)
     }
     return meta
+}
+
+// 处理一个 WebVTT 流式块：首块允许含 WEBVTT 头与首个 cue；其余块过滤 NOTE/STYLE。
+func handleVttStreamBlock(block: ArrayList<String>, firstBlock: Bool, onLine: (LyricLine) -> Unit): Unit {
+    if (firstBlock) {
+        parseVttBlockStream(block, onLine)
+        return
+    }
+    if (block[0].startsWith("NOTE") || block[0].startsWith("STYLE")) {
+        return
+    }
+    parseVttBlockStream(block, onLine)
 }
 
 // SRT 块流式解析

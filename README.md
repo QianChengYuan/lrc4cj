@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.9.0**（已发布中心仓 v0.1.0 ～ v0.7.0，v0.8.0 / v0.9.0 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.9.1**（已发布中心仓 v0.1.0 ～ v0.7.0，v0.8.0 / v0.9.0 / v0.9.1 待发布）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -20,13 +20,13 @@
 - **GBK / GB18030 解码**：UTF-8 校验失败自动回落（集成 charset4cj）
 - **编码输出**：`encodeText(text, charsetName!)` 按任意 charset4cj 编码产出字节流（gbk / gb18030 / utf-16le / big5 / shift_jis …）；`serializeBytes(...)` 一步得到「指定格式 + 指定编码」的可写盘字节
 - **CLI 输出编码**：`--encoding gbk` 让转换结果直接落成 GBK 文件（老车机 / 老播放器友好）
-- BOM 嗅探 + UTF-8 校验；UTF-16 明确报错并给出转码指引
+- BOM 嗅探 + UTF-8 校验；解析器 `parse` 自动检测 UTF-16/Big5/Shift_JIS 等输入编码，`decodeText` 严格模式仍对 UTF-16 BOM 报错并给出转码指引
 - **容错解析**：无小数时间标签 `[00:01]`、负时间截断为 0、秒数 ≥60 按数值计算、时间重叠保留所有行
 - **错误位置信息**：`ParseError` 携带 `ErrorPosition`（行号、列号、字节偏移）
 - **歌词编辑 API**：`LyricsEditor` 链式编辑（增删改行 / 合并 / 拆分 / 偏移 / 缩放 / 排序 / 去重）
 - **Builder 模式**：`LyricsBuilder` 链式构造 Lyrics
 - **JSON / CSV / 纯文本导出**：`exportJson` / `exportCsv` / `exportPlainText`
-- **流式解析**：`parseLrcStream` / `parseSrtStream` / `parseWebVttStream` 逐行回调，O(单行缓冲)
+- **流式解析**：`parseLrcStream` / `parseSrtStream` / `parseWebVttStream` 逐行回调；LRC 为 O(单行缓冲)，SRT/WebVTT 为 O(单个字幕块)
 - **逐字定位**：`Lyrics.locateWord(timeMs)` 返回行索引+字索引，`currentWord()` 便捷获取当前字
 - **播放器同步器**：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange`）
 - **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
@@ -138,9 +138,11 @@ main() {
 
 ## offset 语义
 
-- 解析时自动应用 `[offset:N]`（毫秒，可为负），所有时间戳 `+= offset`，负值截断为 0。
+- 解析时自动应用 `[offset:N]`（毫秒，可为负），行时间与逐字时间均 `+= offset`，负值截断为 0。
+- `serializeLrc` 写回**原始时间**（行/词时间减去 `N`）并保留 `[offset:N]` 标签，`parse → serializeLrc → parse` 时间不变（v0.9.1 修复）。
 - `Lyrics.meta.offset` 保留原始 offset 值供校准。
-- `Lyrics.applyOffset(deltaMs)` 返回对当前行再平移 `deltaMs` 的新列表（不修改原 `lines`，负值截断 0）。
+- `LyricsBuilder.offset(N).build()` 与解析语义一致：把 `N` 加到所有行/逐字时间上。
+- `Lyrics.applyOffset(deltaMs)` 返回对当前行（含逐字时间）再平移 `deltaMs` 的新列表（不修改原 `lines`，负值截断 0）。
 
 ## 项目结构
 
@@ -225,7 +227,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（274 例）
+# 2. 运行单元测试（291 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -275,6 +277,23 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ## 变更记录
+
+### v0.9.1（待发布）
+
+- **修复** LRC `[offset]` 序列化往返：写回原始时间并保留标签，`parse → serialize → parse` 不再二次平移
+- **修复** 增强 LRC 序列化丢失 `<time>` 之前的普通文本前缀；`words` 与 `text` 失配时退化为纯文本
+- **修复** `Lyrics` 缓存 `starts` 与公开可变 `lines` 不一致导致的定位错误/越界崩溃；构造改为复制列表
+- **修复** WebVTT 头与首条 cue 同块时首块被吞（普通与流式）
+- **修复** 六个解析器 `parse` 未启用自动编码检测，UTF-16/Big5/Shift_JIS 文件被 `detectFormat` 识别后仍解析失败
+- **修复** `LyricsEditor` 共享 `meta` 引用污染原对象、编辑后丢失文件名兜底
+- **修复** 同步器跨行切换时漏发 `onWordChange`
+- **修复** `LyricsBuilder.offset()` 只写标签不平移时间
+- **修复** 编辑器的文本/时间修改、合并/拆分后 `words` 与 `text` 失配
+- **修复** `parseFileName` 把 `"Mr. Blue Sky"` 截成 `"Mr"`；`detectFormat` 支持无小数 LRC
+- **修复** ID3 帧越过标签边界；`exportJson` 输出 `extra` 与逐字 `words`；`extra` 序列化顺序稳定
+- **优化** SRT/WebVTT 流式解析改为逐块处理（内存 O(单块)）
+- 测试数量：274 → 291（新增 `regression_test.cj` 17 例）
+- 文档订正：`scaleTime` 方向、Editor 不可变性、UTF-16 解析行为、流式内存契约、子包清单
 
 ### v0.9.0
 

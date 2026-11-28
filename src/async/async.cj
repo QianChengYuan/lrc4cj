@@ -11,7 +11,6 @@
 package lrc4cj.async
 
 import std.collection.*
-import std.sync.*
 import lrc4cj.core.*
 import lrc4cj.model.*
 import lrc4cj.plugin.ParserRegistry
