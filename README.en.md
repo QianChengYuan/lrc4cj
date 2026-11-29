@@ -2,6 +2,8 @@
 
 > LRC / SRT lyrics and subtitle parser library for the Cangjie language.
 
+[![CI](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml/badge.svg)](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml)
+
 **Current version: v0.11.0** (v0.1.0 - v0.10.0 published; v0.11.0 pending) | Cangjie SDK 1.1.0 LTS
 
 `Latest` **v0.11.0** · 2026-11-29 · [Changelog](docs/CHANGELOG.md)

@@ -2,6 +2,8 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
+[![CI](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml/badge.svg)](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml)
+
 **当前版本：v0.11.0**（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0 待发布）| 仓颉 SDK 1.1.0 LTS
 
 `最新发布` **v0.11.0** · 2026-11-29 · [变更记录](docs/CHANGELOG.md)
