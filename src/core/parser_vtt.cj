@@ -31,7 +31,7 @@ public class WebVttParser <: DocumentParser<Lyrics> {
     // 容错：WEBVTT 头与首个 cue 之间缺少空行时，头与 cue 同块，
     // 此时仍在本块内查找 "-->" 时间行并解析，避免吞掉首条字幕。
     // fileName：可选的文件路径，用于 bestTitle()/bestArtist() 兜底推断。
-    public func parseText(text: String, fileName!: ?String = None): Lyrics {
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
@@ -45,7 +45,7 @@ public class WebVttParser <: DocumentParser<Lyrics> {
                 firstBlock = false
                 // 首块可能只有头，也可能头与首条 cue 同块（无空行）。
                 // parseCueBlock 会自行定位 "-->" 行，无时间行则安全跳过。
-                parseCueBlock(block, lines)
+                parseCueBlock(block, lines, strict)
                 continue
             }
             // NOTE 块跳过
@@ -56,7 +56,7 @@ public class WebVttParser <: DocumentParser<Lyrics> {
             if (block[0].startsWith("STYLE")) {
                 continue
             }
-            parseCueBlock(block, lines)
+            parseCueBlock(block, lines, strict)
         }
         return Lyrics(meta, lines, fileName: fileName)
     }
@@ -65,8 +65,22 @@ public class WebVttParser <: DocumentParser<Lyrics> {
     // 结构：[identifier?] + 时间行（含 "-->"） + 正文行（可多行）。
     // 容错：不要求块内只有一条时间行；同一块里出现多条时间行时按顺序切成多个 cue，
     // 用于解析 cue 之间缺少空行、甚至正文里出现 "-->" 的畸形文件（WPT 边界样本）。
-    private func parseCueBlock(block: ArrayList<String>, lines: ArrayList<LyricLine>): Unit {
+    private func parseCueBlock(block: ArrayList<String>, lines: ArrayList<LyricLine>, strict: Bool): Unit {
+        let before = lines.size
         parseVttCues(block, {line: LyricLine => lines.add(line)})
+        if (strict && lines.size == before) {
+            // 块内有时间行却没有任何 cue 解析成功 → 严格模式报错
+            var hasArrow = false
+            for (row in block) {
+                if (row.contains("-->")) {
+                    hasArrow = true
+                    break
+                }
+            }
+            if (hasArrow) {
+                throw LrcException(ParseError.MalformedLine(block[0], NoPosition))
+            }
+        }
     }
 }
 
@@ -76,13 +90,15 @@ public class WebVttParser <: DocumentParser<Lyrics> {
 // 直到遇到下一条时间行或块结束。
 func parseVttCues(block: ArrayList<String>, onLine: (LyricLine) -> Unit): Unit {
     var currentStart: ?Int64 = None
+    var currentEnd = Int64(-1)
     var textRows = ArrayList<String>()
     for (row in block) {
         match (tryParseVttTimingLine(row)) {
-            case Some(start) =>
-                flushVttCue(currentStart, textRows, onLine)
+            case Some(timing) =>
+                flushVttCue(currentStart, currentEnd, textRows, onLine)
                 textRows = ArrayList<String>()
-                currentStart = Some(start)
+                currentStart = Some(timing[0])
+                currentEnd = timing[1]
             case None =>
                 match (currentStart) {
                     case Some(_) => textRows.add(row)
@@ -90,11 +106,11 @@ func parseVttCues(block: ArrayList<String>, onLine: (LyricLine) -> Unit): Unit {
                 }
         }
     }
-    flushVttCue(currentStart, textRows, onLine)
+    flushVttCue(currentStart, currentEnd, textRows, onLine)
 }
 
-// 时间行解析：返回起始毫秒；结束时间与 cue settings 仅用于校验，不进入模型。
-func tryParseVttTimingLine(row: String): ?Int64 {
+// 时间行解析：返回 (起始毫秒, 结束毫秒)；只有两侧都是合法时间才算时间行。
+func tryParseVttTimingLine(row: String): ?(Int64, Int64) {
     let parts = row.split("-->")
     if (parts.size < 2) {
         return None
@@ -106,14 +122,15 @@ func tryParseVttTimingLine(row: String): ?Int64 {
     match (parseWebVttTime(startText)) {
         case Some(start) =>
             match (parseWebVttTime(endText)) {
-                case Some(_) => return Some(start)
+                case Some(end) => return Some((start, end))
                 case None => return None
             }
         case None => return None
     }
 }
 
-func flushVttCue(start: ?Int64, textRows: ArrayList<String>, onLine: (LyricLine) -> Unit): Unit {
+func flushVttCue(start: ?Int64, end: Int64, textRows: ArrayList<String>,
+    onLine: (LyricLine) -> Unit): Unit {
     match (start) {
         case Some(s) =>
             if (!textRows.isEmpty()) {
@@ -126,7 +143,7 @@ func flushVttCue(start: ?Int64, textRows: ArrayList<String>, onLine: (LyricLine)
                     sb.append(row)
                     first = false
                 }
-                onLine(LyricLine(s, sb.toString(), ArrayList<LyricWord>()))
+                onLine(LyricLine(s, sb.toString(), ArrayList<LyricWord>(), end: end))
             }
         case None => ()
     }

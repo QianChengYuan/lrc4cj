@@ -23,22 +23,27 @@ public class LrcParser <: DocumentParser<Lyrics> {
 
     // 从文本解析（标准模式）：无时间轴行跳过。
     // fileName：可选的文件路径，用于 bestTitle()/bestArtist() 兜底推断。
-    public func parseText(text: String, fileName!: ?String = None): Lyrics {
-        return parseImpl(text, false, fileName)
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics {
+        return parseImpl(text, false, fileName, strict)
     }
 
     // 从文本解析（plain 模式）：忽略时间标签与元数据，
     // 每行非空文本作为一行（start=0），保持文件行序。
     public func parsePlain(text: String, fileName!: ?String = None): Lyrics {
-        return parseImpl(text, true, fileName)
+        return parseImpl(text, true, fileName, false)
     }
 
     // 解析实现
-    private func parseImpl(text: String, plain: Bool, fileName: ?String): Lyrics {
+    private func parseImpl(text: String, plain: Bool, fileName: ?String, strict: Bool): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
+        var lineNo = Int64(0)
+        var byteOffset = Int64(0)
         for (rawLine in normalized.lines()) {
+            lineNo += 1
+            let lineStart = byteOffset
+            byteOffset += rawLine.size + 1
             let line = rawLine.trimAscii()
             if (line.isEmpty()) {
                 continue
@@ -53,6 +58,14 @@ public class LrcParser <: DocumentParser<Lyrics> {
                 continue
             }
             if (timestamps.isEmpty()) {
+                // 严格模式：无法解析的行不再静默跳过
+                if (strict) {
+                    let pos = ErrorPosition(line: lineNo, byteOffset: lineStart)
+                    if (line.startsWith("[")) {
+                        throw LrcException(ParseError.InvalidTimestamp(line, pos))
+                    }
+                    throw LrcException(ParseError.MalformedLine(line, pos))
+                }
                 // 无时间标签且非元数据 → 跳过
                 continue
             }

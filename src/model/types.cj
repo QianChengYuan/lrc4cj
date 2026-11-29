@@ -18,21 +18,32 @@ public struct LyricWord {
 }
 
 // 一行歌词。
-// start：行起始毫秒；text：整行文本；words：逐字序列，空数组表示非增强格式。
+// start：行起始毫秒；end：行结束毫秒（-1 表示格式未提供/未知）；
+// text：整行文本；words：逐字序列，空数组表示非增强格式。
 public struct LyricLine {
     public let start: Int64
     public let text: String
     public let words: ArrayList<LyricWord>
+    public let end: Int64
 
-    public init(start: Int64, text: String, words: ArrayList<LyricWord>) {
+    public init(start: Int64, text: String, words: ArrayList<LyricWord>, end!: Int64 = -1) {
         this.start = start
         this.text = text
         this.words = words
+        this.end = end
     }
 
     // 是否为增强（逐字）格式
     public func isEnhanced(): Bool {
         return !this.words.isEmpty()
+    }
+
+    // 行时长（毫秒）。end 未知或早于 start 时返回 None。
+    public func durationMs(): ?Int64 {
+        if (this.end > this.start) {
+            return Some(this.end - this.start)
+        }
+        return None
     }
 }
 
@@ -224,7 +235,14 @@ public class Lyrics {
                 }
                 newWords.add(LyricWord(wClamped, word.text))
             }
-            result.add(LyricLine(clamped, line.text, newWords))
+            let newEnd = if (line.end < 0) {
+                Int64(-1)
+            } else if (line.end + deltaMs < 0) {
+                Int64(0)
+            } else {
+                line.end + deltaMs
+            }
+            result.add(LyricLine(clamped, line.text, newWords, end: newEnd))
         }
         return result
     }

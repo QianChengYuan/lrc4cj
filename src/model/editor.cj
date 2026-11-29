@@ -89,7 +89,7 @@ public class LyricsEditor {
             } else {
                 ArrayList<LyricWord>()
             }
-            lines[index] = LyricLine(old.start, text, words)
+            lines[index] = LyricLine(old.start, text, words, end: old.end)
         }
         return this
     }
@@ -109,7 +109,8 @@ public class LyricsEditor {
                 }
                 newWords.add(LyricWord(clamped, word.text))
             }
-            lines[index] = LyricLine(start, old.text, newWords)
+            let newEnd = if (old.end < 0) { Int64(-1) } else { let e = old.end + delta; if (e < 0) { Int64(0) } else { e } }
+            lines[index] = LyricLine(start, old.text, newWords, end: newEnd)
         }
         return this
     }
@@ -126,7 +127,8 @@ public class LyricsEditor {
             for (word in second.words) {
                 mergedWords.add(word)
             }
-            lines[index] = LyricLine(first.start, first.text + second.text, mergedWords)
+            let mergedEnd = if (second.end > 0) { second.end } else { first.end }
+            lines[index] = LyricLine(first.start, first.text + second.text, mergedWords, end: mergedEnd)
             lines.remove(at: index + 1)
         }
         return this
@@ -157,8 +159,8 @@ public class LyricsEditor {
                 }
                 let leftText = String(leftRunes.toArray())
                 let rightText = String(rightRunes.toArray())
-                lines[index] = LyricLine(line.start, leftText, ArrayList<LyricWord>())
-                lines.add(LyricLine(line.start, rightText, ArrayList<LyricWord>()), at: index + 1)
+                lines[index] = LyricLine(line.start, leftText, ArrayList<LyricWord>(), end: line.end)
+                lines.add(LyricLine(line.start, rightText, ArrayList<LyricWord>(), end: line.end), at: index + 1)
             }
         }
         return this
@@ -177,7 +179,8 @@ public class LyricsEditor {
             } else {
                 newStart
             }
-            lines[i] = LyricLine(clamped, line.text, shiftWords(line.words, deltaMs))
+            let newEnd = if (line.end < 0) { Int64(-1) } else { let e = line.end + deltaMs; if (e < 0) { Int64(0) } else { e } }
+            lines[i] = LyricLine(clamped, line.text, shiftWords(line.words, deltaMs), end: newEnd)
             i += 1
         }
         return this
@@ -226,7 +229,8 @@ public class LyricsEditor {
                 }
                 newWords.add(LyricWord(wClamped, word.text))
             }
-            lines[i] = LyricLine(clamped, line.text, newWords)
+            let newEnd = if (line.end < 0) { Int64(-1) } else { line.end * numerator / denominator }
+            lines[i] = LyricLine(clamped, line.text, newWords, end: newEnd)
             i += 1
         }
         return this

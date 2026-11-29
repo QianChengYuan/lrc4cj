@@ -10,7 +10,24 @@
 
 ---
 
-## [未发布]（0.9.3）
+## [未发布]（0.10.0）
+
+### Added
+- `LyricLine.end`（行结束毫秒，`-1` 未知）与 `durationMs()`；SRT/WebVTT/ASS/SMI/TTML 解析填充结束时间
+- 严格模式：六个解析器 `parseText(..., strict: true)` 抛 `LrcException`（LRC 带 `ErrorPosition` 行号/字节偏移）
+- `LyricsBuilder.line/enhancedLine/enhancedLineFromPairs` 新增 `end` 参数
+
+### Changed
+- `serializeSrt` / `serializeWebVtt` 优先使用真实 `line.end`，缺失时才回落到下一行起点或默认时长
+- `LyricsEditor` 的 update/merge/split/offset/scaleTime 同步维护 `end`
+- `exportJson` 新增每行 `end` 字段
+
+### Fixed
+- ASS 时间小数位容错：3 位及以上按毫秒解析（原 `centi * 10` 放大 10 倍）
+
+### Tests
+- 新增 `v0100_test.cj` 20 例，302 → 322
+## [0.9.3]（2026-11-29）
 
 ### Added
 

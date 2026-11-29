@@ -14,7 +14,7 @@
 // - begin 支持时钟形式（HH:MM:SS.mmm / MM:SS.mmm，可省略小数）、裸秒（1.278，Apple Music/AMLL）、
 //   偏移形式（1.5s / 1500ms / 1m30s / 2h）与帧形式（10f）；
 // - 帧率从 ttp:frameRate 读取，缺省 30fps（无帧率信息的 TTML 以 30 为行业常见默认值）；
-// - end / dur 丢弃（Lyrics 模型仅含 start）；
+// - end（或 begin+dur）写入 LyricLine.end，供序列化/渲染使用；
 // - 行内 <span> 带 begin 时产出逐字时间（增强行）；<br> 转换行，不渲染样式；
 // - ttm:role="x-translation" 的译文从原文中剔除，附在本行 text 之后（以换行分隔），
 //   因此双语 TTML 会得到"原文\n译文"的单行文本，不丢失译文；
@@ -57,7 +57,7 @@ public class TtmlParser <: DocumentParser<Lyrics> {
     }
 
     // 从文本解析。fileName 用于 bestTitle()/bestArtist() 兜底推断。
-    public func parseText(text: String, fileName!: ?String = None): Lyrics {
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
@@ -110,10 +110,33 @@ public class TtmlParser <: DocumentParser<Lyrics> {
                 case Some(v) => parseTtmlTime(v, frameRate)
                 case None => None
             }
+            if (let None <- beginOpt) {
+                if (strict) {
+                    throw LrcException(ParseError.MalformedLine(tag, NoPosition))
+                }
+            }
             if (let Some(start) <- beginOpt) {
                 let (bodyText, words) = parseTtmlParagraph(md.matchString(1), frameRate)
                 if (!bodyText.isEmpty()) {
-                    lines.add(LyricLine(start, bodyText, words))
+                    // 结束时间：优先 end，其次 begin + dur；都没有则为 -1（未知）。
+                    var endMs = Int64(-1)
+                    match (attributeValue(tag, "end")) {
+                        case Some(v) =>
+                            match (parseTtmlTime(v, frameRate)) {
+                                case Some(e) => endMs = e
+                                case None => ()
+                            }
+                        case None =>
+                            match (attributeValue(tag, "dur")) {
+                                case Some(v) =>
+                                    match (parseTtmlTime(v, frameRate)) {
+                                        case Some(d) => endMs = start + d
+                                        case None => ()
+                                    }
+                                case None => ()
+                            }
+                    }
+                    lines.add(LyricLine(start, bodyText, words, end: endMs))
                 }
             }
         }

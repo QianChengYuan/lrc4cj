@@ -1,6 +1,6 @@
 // SRT 字幕解析器。
-// 设计方案：SRT 序号缺失/不连续容错；结束时间在解析侧丢弃（Lyrics 模型仅含 start），
-// 序列化时由 serializer 估算。
+// 设计方案：SRT 序号缺失/不连续容错；结束时间解析进 LyricLine.end，
+// 序列化时直接回写（缺失时按下一行/默认时长估算）。
 package lrc4cj.core
 
 import std.collection.*
@@ -23,7 +23,7 @@ public class SrtParser <: DocumentParser<Lyrics> {
 
     // 从文本解析。按空行分块，每块：序号行（容错忽略）+ 时间行 + 正文行（可多行）。
     // fileName：可选的文件路径，用于 bestTitle()/bestArtist() 兜底推断。
-    public func parseText(text: String, fileName!: ?String = None): Lyrics {
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
@@ -32,13 +32,13 @@ public class SrtParser <: DocumentParser<Lyrics> {
             if (block.isEmpty()) {
                 continue
             }
-            parseBlock(block, lines)
+            parseBlock(block, lines, strict)
         }
         return Lyrics(meta, lines, fileName: fileName)
     }
 
     // 解析一个 SRT 块
-    private func parseBlock(block: ArrayList<String>, lines: ArrayList<LyricLine>): Unit {
+    private func parseBlock(block: ArrayList<String>, lines: ArrayList<LyricLine>, strict: Bool): Unit {
         // 找时间行（含 "-->"）
         var timeLineIdx = -1
         var i = 0
@@ -50,6 +50,9 @@ public class SrtParser <: DocumentParser<Lyrics> {
             i += 1
         }
         if (timeLineIdx < 0) {
+            if (strict) {
+                throw LrcException(ParseError.MalformedLine(block[0], NoPosition))
+            }
             return // 无时间行，跳过
         }
         let timeLine = block[timeLineIdx]
@@ -59,6 +62,13 @@ public class SrtParser <: DocumentParser<Lyrics> {
         }
         match (parseSrtTime(parts[0].trimAscii())) {
             case Some(start) =>
+                // 结束时间取 --> 右侧第一个时间标记（后代样式坐标 `X1:...` 等忽略）
+                var end = Int64(-1)
+                let endToken = parts[1].trimAscii().split(" ")[0]
+                match (parseSrtTime(endToken)) {
+                    case Some(e) => end = e
+                    case None => ()
+                }
                 // 正文 = 时间行之后的所有行，用 \n 连接
                 let textSb = StringBuilder()
                 var first = true
@@ -71,8 +81,12 @@ public class SrtParser <: DocumentParser<Lyrics> {
                     first = false
                     j += 1
                 }
-                lines.add(LyricLine(start, textSb.toString(), ArrayList<LyricWord>()))
-            case None => return
+                lines.add(LyricLine(start, textSb.toString(), ArrayList<LyricWord>(), end: end))
+            case None =>
+                if (strict) {
+                    throw LrcException(ParseError.InvalidTimestamp(parts[0].trimAscii(), NoPosition))
+                }
+                return
         }
     }
 }

@@ -130,7 +130,9 @@ public func serializeSrt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000): 
     while (i < n) {
         let line = lines[i]
         let start = line.start
-        let end = if (i + 1 < n) {
+        let end = if (line.end > start) {
+            line.end
+        } else if (i + 1 < n) {
             let nextStart = lines[i + 1].start
             if (nextStart > start) {
                 nextStart
@@ -170,7 +172,9 @@ public func serializeWebVtt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000
     while (i < n) {
         let line = lines[i]
         let start = line.start
-        let end = if (i + 1 < n) {
+        let end = if (line.end > start) {
+            line.end
+        } else if (i + 1 < n) {
             let nextStart = lines[i + 1].start
             if (nextStart > start) {
                 nextStart

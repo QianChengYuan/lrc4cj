@@ -14,7 +14,7 @@
 // - Start 单位为毫秒（SMI 标准），直接作为 LyricLine.start；
 // - 每段正文取相邻 <SYNC> 之间的内容，剥离 <P>/<FONT> 等结构标签、<br> 转换行、还原实体；
 // - <TITLE> 写入 meta.title；无标题时由文件名兜底；
-// - End 时间不存在（与 SRT 一致，Lyrics 模型仅含 start）；
+// - End 时间由下一条 <SYNC> 的 Start 推出，写入 LyricLine.end（末条为 -1 未知）；
 // - 本版只做解析，不支持序列化。
 package lrc4cj.core
 
@@ -42,7 +42,7 @@ public class SmiParser <: DocumentParser<Lyrics> {
     }
 
     // 从文本解析。fileName 用于 bestTitle()/bestArtist() 兜底推断。
-    public func parseText(text: String, fileName!: ?String = None): Lyrics {
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
@@ -60,6 +60,11 @@ public class SmiParser <: DocumentParser<Lyrics> {
                 case Some(v) => Int64.tryParse(v)
                 case None => None
             }
+            if (let None <- startOpt) {
+                if (strict) {
+                    throw LrcException(ParseError.InvalidTimestamp(tag, NoPosition))
+                }
+            }
             if (let Some(start) <- startOpt) {
                 let from = md.matchPosition().end
                 let to = if (i + 1 < matches.size) {
@@ -70,7 +75,19 @@ public class SmiParser <: DocumentParser<Lyrics> {
                 if (to > from) {
                     let body = stripMarkup(normalized[from..to]).trimAscii()
                     if (!body.isEmpty()) {
-                        lines.add(LyricLine(start, body, ArrayList<LyricWord>()))
+                        // 结束时间 = 下一条 SYNC 的 Start（SAMI 用区间表示持续时间）
+                        var endMs = Int64(-1)
+                        if (i + 1 < matches.size) {
+                            match (attributeValue(matches[i + 1].matchString(), "Start")) {
+                                case Some(v) =>
+                                    match (Int64.tryParse(v)) {
+                                        case Some(e) => endMs = e
+                                        case None => ()
+                                    }
+                                case None => ()
+                            }
+                        }
+                        lines.add(LyricLine(start, body, ArrayList<LyricWord>(), end: endMs))
                     }
                 }
             }

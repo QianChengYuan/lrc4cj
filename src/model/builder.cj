@@ -61,30 +61,30 @@ public class LyricsBuilder {
     // ── 添加行 ──
 
     // 添加一行普通歌词。
-    public func line(start: Int64, text: String): LyricsBuilder {
-        lines.add(LyricLine(start, text, ArrayList<LyricWord>()))
+    public func line(start: Int64, text: String, end!: Int64 = -1): LyricsBuilder {
+        lines.add(LyricLine(start, text, ArrayList<LyricWord>(), end: end))
         return this
     }
 
     // 添加一行增强（逐字）歌词。
-    public func enhancedLine(start: Int64, words: ArrayList<LyricWord>): LyricsBuilder {
+    public func enhancedLine(start: Int64, words: ArrayList<LyricWord>, end!: Int64 = -1): LyricsBuilder {
         let textSb = StringBuilder()
         for (w in words) {
             textSb.append(w.text)
         }
-        lines.add(LyricLine(start, textSb.toString(), ArrayList<LyricWord>(words)))
+        lines.add(LyricLine(start, textSb.toString(), ArrayList<LyricWord>(words), end: end))
         return this
     }
 
     // 添加一行增强歌词，从 (start, text) 对列表构造。
-    public func enhancedLineFromPairs(start: Int64, pairs: Array<(Int64, String)>): LyricsBuilder {
+    public func enhancedLineFromPairs(start: Int64, pairs: Array<(Int64, String)>, end!: Int64 = -1): LyricsBuilder {
         let words = ArrayList<LyricWord>()
         let textSb = StringBuilder()
         for ((ws, wt) in pairs) {
             words.add(LyricWord(ws, wt))
             textSb.append(wt)
         }
-        lines.add(LyricLine(start, textSb.toString(), words))
+        lines.add(LyricLine(start, textSb.toString(), words, end: end))
         return this
     }
 
@@ -115,7 +115,8 @@ public class LyricsBuilder {
                 }
                 newWords.add(LyricWord(wClamped, word.text))
             }
-            shifted.add(LyricLine(clamped, line.text, newWords))
+            let newEnd = if (line.end < 0) { Int64(-1) } else { let e = line.end + offset; if (e < 0) { Int64(0) } else { e } }
+            shifted.add(LyricLine(clamped, line.text, newWords, end: newEnd))
         }
         return Lyrics(meta, shifted)
     }

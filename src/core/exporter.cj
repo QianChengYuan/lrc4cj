@@ -16,7 +16,7 @@ import lrc4cj.model.*
 //             "extra": { "re": "..." } },
 //   "enhanced": false,
 //   "lines": [
-//     { "start": 12460, "text": "...", "words": [ { "start": 12460, "text": "..." } ] },
+//     { "start": 12460, "end": 15000, "text": "...", "words": [ { "start": 12460, "text": "..." } ] },
 //     ...
 //   ]
 // }
@@ -67,7 +67,7 @@ public func exportJson(lyrics: Lyrics): String {
         var i = 0
         while (i < lines.size) {
             let line = lines[i]
-            sb.append("    { \"start\": ${line.start}, \"text\": \"${jsonEscape(line.text)}\", \"words\": [")
+            sb.append("    { \"start\": ${line.start}, \"end\": ${line.end}, \"text\": \"${jsonEscape(line.text)}\", \"words\": [")
             var j = 0
             while (j < line.words.size) {
                 let w = line.words[j]

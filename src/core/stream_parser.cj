@@ -125,6 +125,12 @@ func parseSrtBlockStream(block: ArrayList<String>, onLine: (LyricLine) -> Unit):
     }
     match (parseSrtTime(parts[0].trimAscii())) {
         case Some(start) =>
+            var end = Int64(-1)
+            let endToken = parts[1].trimAscii().split(" ")[0]
+            match (parseSrtTime(endToken)) {
+                case Some(e) => end = e
+                case None => ()
+            }
             let textSb = StringBuilder()
             var first = true
             var j = timeLineIdx + 1
@@ -136,7 +142,7 @@ func parseSrtBlockStream(block: ArrayList<String>, onLine: (LyricLine) -> Unit):
                 first = false
                 j += 1
             }
-            onLine(LyricLine(start, textSb.toString(), ArrayList<LyricWord>()))
+            onLine(LyricLine(start, textSb.toString(), ArrayList<LyricWord>(), end: end))
         case None => ()
     }
 }

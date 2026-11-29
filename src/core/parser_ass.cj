@@ -36,7 +36,7 @@ public class AssParser <: DocumentParser<Lyrics> {
 
     // 从文本解析。
     // fileName：可选的文件路径，用于 bestTitle()/bestArtist() 兜底推断。
-    public func parseText(text: String, fileName!: ?String = None): Lyrics {
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
@@ -45,8 +45,9 @@ public class AssParser <: DocumentParser<Lyrics> {
         var currentSection = ""
         // Format 行定义的字段名列表
         var formatFields = ArrayList<String>()
-        // Start 和 Text 字段的索引
+        // Start / End / Text 字段的索引
         var startIdx = Int64(-1)
+        var endIdx = Int64(-1)
         var textIdx = Int64(-1)
 
         for (line in normalized.lines()) {
@@ -78,6 +79,8 @@ public class AssParser <: DocumentParser<Lyrics> {
                     let field = formatFields[i].trimAscii()
                     if (field == "Start") {
                         startIdx = i
+                    } else if (field == "End") {
+                        endIdx = i
                     } else if (field == "Text") {
                         textIdx = i
                     }
@@ -89,12 +92,27 @@ public class AssParser <: DocumentParser<Lyrics> {
                 let dialogueStr = trimmed.removePrefix("Dialogue:").trimAscii()
                 // 按字段数分割（Text 字段可能含逗号，不分割）
                 let fields = splitFields(dialogueStr, formatFields.size)
-                if (startIdx >= 0 && textIdx >= 0 && startIdx < fields.size && textIdx < fields.size) {
+                if (!(startIdx >= 0 && textIdx >= 0 && startIdx < fields.size && textIdx < fields.size)) {
+                    if (strict) {
+                        throw LrcException(ParseError.MalformedLine(dialogueStr, NoPosition))
+                    }
+                } else {
                     let startStr = fields[startIdx].trimAscii()
                     let textStr = fields[textIdx].trimAscii()
                     match (parseAssTime(startStr)) {
-                        case Some(startMs) => lines.add(LyricLine(startMs, textStr, ArrayList<LyricWord>()))
-                        case None => () // 时间解析失败，跳过
+                        case Some(startMs) =>
+                            var endMs = Int64(-1)
+                            if (endIdx >= 0 && endIdx < fields.size) {
+                                match (parseAssTime(fields[endIdx].trimAscii())) {
+                                    case Some(e) => endMs = e
+                                    case None => ()
+                                }
+                            }
+                            lines.add(LyricLine(startMs, textStr, ArrayList<LyricWord>(), end: endMs))
+                        case None =>
+                            if (strict) {
+                                throw LrcException(ParseError.InvalidTimestamp(startStr, NoPosition))
+                            } // 时间解析失败，跳过
                     }
                 }
             }
@@ -106,6 +124,7 @@ public class AssParser <: DocumentParser<Lyrics> {
 
 // 解析 ASS/SSA 时间格式 H:MM:SS.cc → 毫秒。
 // 例：0:00:01.00 → 1000, 1:23:45.67 → 5025670
+// 小数位容错：1 位按 0.1s，2 位按 0.01s，3 位及以上按毫秒（部分工具会输出 .500）。
 // 失败返回 None。
 func parseAssTime(s: String): ?Int64 {
     // 格式 H:MM:SS.cc
@@ -135,15 +154,31 @@ func parseAssTime(s: String): ?Int64 {
         case Some(v) => sec = v
         case None => return None
     }
-    var centi = Int64(0) // 百分之一秒
+    var fractionMs = Int64(0)
     if (secParts.size == 2) {
-        match (Int64.tryParse(secParts[1])) {
-            case Some(v) => centi = v
+        let frac = secParts[1]
+        var fracValue = Int64(0)
+        match (Int64.tryParse(frac)) {
+            case Some(v) => fracValue = v
             case None => return None
+        }
+        if (frac.size <= 1) {
+            fractionMs = fracValue * 100
+        } else if (frac.size == 2) {
+            fractionMs = fracValue * 10
+        } else {
+            // 3 位及以上：按毫秒，超出 3 位的部分截断
+            var divisor = Int64(1)
+            var digits = 3
+            while (digits < frac.size) {
+                divisor *= 10
+                digits += 1
+            }
+            fractionMs = fracValue / divisor
         }
     }
     // 转换为毫秒
-    let totalMs = h * 3600000 + m * 60000 + sec * 1000 + centi * 10
+    let totalMs = h * 3600000 + m * 60000 + sec * 1000 + fractionMs
     return Some(totalMs)
 }
 

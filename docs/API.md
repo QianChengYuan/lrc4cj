@@ -2,7 +2,7 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.9.3
+> 库版本：0.10.0
 
 ## 目录
 
@@ -20,6 +20,7 @@
 - [lrc4cj.core — 解析器与序列化器](#lrc4cjcore--解析器与序列化器)
 - [lrc4cj.core — ASS/SSA 解析器（v0.4.0 新增）](#lrc4cjcore--assssa-解析器v040-新增)
 - [lrc4cj.core — SMI / TTML 解析器（v0.8.0 新增）](#lrc4cjcore--smi--ttml-解析器v080-新增)
+- [lrc4cj.core — 严格模式（v0.10.0 新增）](#lrc4cjcore--严格模式v0100-新增)
 - [lrc4cj.core — 导出器（v0.3.0 新增）](#lrc4cjcore--导出器v030-新增)
 - [lrc4cj.core — 流式解析（v0.3.0 新增）](#lrc4cjcore--流式解析v030-新增)
 - [lrc4cj.sync — 二分定位器](#lrc4cjsync--二分定位器)
@@ -82,18 +83,22 @@ public struct LyricWord {
 | `start` | `Int64` | 行起始毫秒 |
 | `text` | `String` | 整行纯文本（已剥离逐字标记） |
 | `words` | `ArrayList<LyricWord>` | 逐字序列；空数组表示非增强格式 |
+| `end` | `Int64` | 行结束毫秒；`-1` 表示未知（LRC 或未提供结束时间的来源） |
 
 | 方法 | 签名 | 说明 |
 |---|---|---|
 | `isEnhanced` | `func isEnhanced(): Bool` | `words` 非空即为增强格式 |
+| `durationMs` | `func durationMs(): ?Int64` | `end > start` 时返回时长（毫秒），否则 `None` |
 
 ```cangjie
 public struct LyricLine {
     public let start: Int64
     public let text: String
     public let words: ArrayList<LyricWord>
-    public init(start: Int64, text: String, words: ArrayList<LyricWord>)
+    public let end: Int64
+    public init(start: Int64, text: String, words: ArrayList<LyricWord>, end!: Int64 = -1)
     public func isEnhanced(): Bool
+    public func durationMs(): ?Int64
 }
 ```
 
@@ -892,7 +897,7 @@ public class LrcParser <: DocumentParser<Lyrics> {
     public init()
     public func parse(path: String): Lyrics          // 从文件解析（自动填充 fileName + GBK 回落）
     public func detect(content: Array<UInt8>): Bool   // 判断是否为 LRC
-    public func parseText(text: String, fileName!: ?String = None): Lyrics   // 从文本解析（标准模式）
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics   // 从文本解析（标准模式）
     public func parsePlain(text: String, fileName!: ?String = None): Lyrics  // 从文本解析（plain 模式）
 }
 ```
@@ -917,11 +922,11 @@ public class SrtParser <: DocumentParser<Lyrics> {
     public init()
     public func parse(path: String): Lyrics
     public func detect(content: Array<UInt8>): Bool
-    public func parseText(text: String, fileName!: ?String = None): Lyrics
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics
 }
 ```
 
-按空行分块，每块：序号行（容错忽略）+ 时间行（含 `-->`）+ 正文行（可多行）。结束时间在解析侧丢弃（`Lyrics` 模型仅含 `start`），序列化时由 `serializer` 估算。`parse` 自动填充 `fileName` 并启用自动编码检测（GBK 回落）。
+按空行分块，每块：序号行（容错忽略）+ 时间行（含 `-->`）+ 正文行（可多行）。v0.10.0 起 `Start`/`End` 分别写入 `LyricLine.start` / `LyricLine.end`；序列化优先使用真实 `end`。`parse` 自动填充 `fileName` 并启用自动编码检测（GBK 回落）。
 
 ### WebVTT 解析器（v0.3.0 新增）
 
@@ -932,7 +937,7 @@ public class WebVttParser <: DocumentParser<Lyrics> {
     public init()
     public func parse(path: String): Lyrics
     public func detect(content: Array<UInt8>): Bool
-    public func parseText(text: String, fileName!: ?String = None): Lyrics
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics
 }
 ```
 
@@ -943,6 +948,7 @@ public class WebVttParser <: DocumentParser<Lyrics> {
 - 时间格式 `HH:MM:SS.mmm` 或 `MM:SS.mmm`（毫秒分隔符为 `.`）
 - `NOTE` 块为注释，`STYLE` 块为样式定义，均跳过
 - cue settings（`align`/`position`/`size`/`line`）在时间行后，解析侧丢弃
+- `Start`/`End` 写入 `LyricLine.start` / `LyricLine.end`（v0.10.0）
 - 正文中的样式标签（`<c>`/`<b>`/`<i>`/`<u>`）原样保留在 `text` 中
 - **容错**（v0.9.3）：cue 之间缺少空行、同一块内出现多条时间行时按时间行切分；只有 `-->` 两侧都能解析成时间才算时间行，正文里的 `-->` 不会误判；`WEBVTT` 头与首条 cue 同块也能解析（v0.9.1）
 
@@ -957,7 +963,7 @@ public class AssParser <: DocumentParser<Lyrics> {
     public init()
     public func parse(path: String): Lyrics
     public func detect(content: Array<UInt8>): Bool
-    public func parseText(text: String, fileName!: ?String = None): Lyrics
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics
 }
 ```
 
@@ -965,18 +971,18 @@ public class AssParser <: DocumentParser<Lyrics> {
 
 - 区段结构：`[Script Info]` / `[V4+ Styles]` / `[Events]`
 - `[Events]` 含 `Format:` 和 `Dialogue:` 行
-- 时间格式 `H:MM:SS.cc`（百分之一秒，**不是毫秒**）
+- 时间格式 `H:MM:SS.cc`（百分之一秒）；v0.10.0 起小数位容错：1 位按 0.1s、2 位按 0.01s、3 位及以上按毫秒
 - 文本可能含样式标签 `{\b1}粗体{\b0}` 等，基础解析原样保留
 
 **解析范围**（基础解析，不渲染）：
 - 提取 `[Events]` 区段的 `Dialogue` 行
 - 解析 `Start` 时间 → `LyricLine.start`（毫秒）
-- `End` 时间丢弃（与 SRT 一致，`Lyrics` 模型仅含 `start`）
+- `Start`/`End` 写入 `LyricLine.start` / `LyricLine.end`（v0.10.0 起）
 - 文本原样保留（含样式标签），不渲染
 - `[Script Info]` 的 `Title` 写入 `meta.title`
 - `Comment` 行跳过
 
-**时间转换**：`H:MM:SS.cc` → 毫秒，公式 `h * 3600000 + m * 60000 + sec * 1000 + centi * 10`。例：`0:00:01.00` → 1000ms，`1:23:45.67` → 5025670ms。
+**时间转换**：`H:MM:SS` → 毫秒，小数位按位数解析（1 位 ×100、2 位 ×10、3 位及以上按毫秒）。例：`0:00:01.00` → 1000ms，`1:23:45.67` → 5025670ms，`0:00:01.500` → 1500ms。
 
 **Dialogue 行分割**：按 `Format:` 定义的字段数分割前 n-1 个字段（按逗号），第 n 个字段（`Text`）保留剩余部分（可能含逗号）。
 
@@ -993,13 +999,13 @@ public class SmiParser <: DocumentParser<Lyrics> {
     public init()
     public func parse(path: String): Lyrics
     public func detect(content: Array<UInt8>): Bool
-    public func parseText(text: String, fileName!: ?String = None): Lyrics
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics
 }
 ```
 
 解析 SMI / SAMI（Windows Media Player 早期字幕格式）：
 
-- `<SYNC Start=NNNN>` 的 `NNNN` 单位为毫秒，直接作为 `LyricLine.start`；
+- `<SYNC Start=NNNN>` 的 `NNNN` 单位为毫秒，直接作为 `LyricLine.start`；`end` 取下一个 `<SYNC>` 的 Start（末条为 -1，v0.10.0）；
 - 每段正文取相邻 `<SYNC>` 之间的内容，剥离 `<P>` / `<FONT>` 等结构标签，`<br>` 转换行，`&amp;` 等实体还原；
 - `<TITLE>` 写入 `meta.title`，无标题时由 `fileName` 兜底；
 - 无 `Start` 或值非数字的 `<SYNC>` 跳过。
@@ -1011,7 +1017,7 @@ public class TtmlParser <: DocumentParser<Lyrics> {
     public init()
     public func parse(path: String): Lyrics
     public func detect(content: Array<UInt8>): Bool
-    public func parseText(text: String, fileName!: ?String = None): Lyrics
+    public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics
 }
 ```
 
@@ -1030,7 +1036,7 @@ public class TtmlParser <: DocumentParser<Lyrics> {
 
 **元数据**（v0.9.3 新增）：除 `<title>` 外，还读取 AMLL / Apple Music 的 `<amll:meta key="..." value="..."/>`，把 `musicName` / `artists` / `album` 映射到 `meta.title` / `meta.artist` / `meta.album`（多个 `artists` 以 `/` 连接，值保留原始大小写）。
 
-`<span>` 等行内标签剥离，`<br>` 转换行；`end` / `dur` 丢弃（模型仅含 `start`）；`<title>` 写入 `meta.title`。
+`<span>` 等行内标签剥离，`<br>` 转换行；`<p>` 的 `end` 写入 `LyricLine.end`，缺失时用 `begin + dur`，都无则 -1（v0.10.0）；`<title>` 写入 `meta.title`。
 无 `begin` 的 `<p>` 跳过；`Lyrics` 构造时按 `start` 升序稳定排序。
 
 ### 序列化器
@@ -1055,7 +1061,7 @@ public func serializeLrc(lyrics: Lyrics): String
 public func serializeSrt(lyrics: Lyrics, defaultLastDurationMs!: Int64 = 3000): String
 ```
 
-将 `Lyrics` 序列化为 SRT 文本。结束时间估算：非末行用下一行 `start`（若 `<=` 当前行 `start` 则回退到默认时长），末行用 `start + defaultLastDurationMs`。
+将 `Lyrics` 序列化为 SRT 文本。结束时间：优先使用 `line.end`（v0.10.0，须 `> start`）；否则非末行用下一行 `start`（若 `<=` 当前行 `start` 则回退到默认时长），末行用 `start + defaultLastDurationMs`。
 
 #### `lrcToSrt` / `srtToLrc`
 
@@ -1114,6 +1120,35 @@ File.writeTo(Path("out.srt"), bytes)
 
 ---
 
+## lrc4cj.core — 严格模式（v0.10.0 新增）
+
+默认所有解析器为**宽松模式**：无法解析的时间戳、无时间轴的块或未知标签会被静默跳过。传入 `strict: true` 可改为抛错：
+
+```cangjie
+public func parseText(text: String, fileName!: ?String = None, strict!: Bool = false): Lyrics
+// 六个解析器（Lrc / Srt / WebVtt / Ass / Smi / Ttml）签名一致
+```
+
+| 解析器 | 严格模式下的报错 |
+|---|---|
+| `LrcParser` | 无时间戳且非元数据的行：以 `[` 开头抛 `InvalidTimestamp`，否则 `MalformedLine`；均带 `ErrorPosition(line, byteOffset)` |
+| `SrtParser` | 无 `-->` 的块抛 `MalformedLine`；start 解析失败抛 `InvalidTimestamp` |
+| `WebVttParser` | 块内含 `-->` 却没有任何 cue 解析成功时抛 `MalformedLine` |
+| `AssParser` | `Dialogue` 字段不全抛 `MalformedLine`；Start 非法抛 `InvalidTimestamp` |
+| `SmiParser` | `<SYNC Start=...>` 的 Start 非法抛 `InvalidTimestamp` |
+| `TtmlParser` | `<p begin="...">` 的 begin 无法解析抛 `MalformedLine` |
+
+错误类型为 `LrcException`，内部 `ParseError` 携带文本与位置：
+
+```cangjie
+try {
+    LrcParser().parseText("no timestamp", strict: true)
+} catch (e: LrcException) {
+    println(e.error.message())   // 带行号/字节偏移（LRC）
+}
+```
+
+> 注意：`parse(path)` 目前只提供宽松模式；需要严格校验时先读文本再调用 `parseText(..., strict: true)`。
 ## lrc4cj.core — 导出器（v0.3.0 新增）
 
 ### `exportJson`

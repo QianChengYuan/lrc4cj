@@ -2,7 +2,7 @@
 
 > LRC / SRT lyrics and subtitle parser library for the Cangjie language.
 
-**Current version: v0.9.3** (v0.1.0 - v0.9.2 published; v0.9.3 pending release) | Cangjie SDK 1.1.0 LTS
+**Current version: v0.10.0** (v0.1.0 - v0.9.2 published; v0.9.3 / v0.10.0 pending release) | Cangjie SDK 1.1.0 LTS
 
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 
@@ -35,6 +35,8 @@ A third-party library that exercises Cangjie's **package organization, struct/en
 - **SMI / TTML parsing (v0.8.0)**: `SmiParser` (SAMI `<SYNC Start=ms>`) and `TtmlParser` (TTML/DFXP with clock, bare-seconds, offset and frame time; v0.9.3 adds `<span begin>` word timing, translations and `amll:meta`); parse-only
 - **MP3 embedded lyrics (v0.8.0)**: `parseId3Lyrics` reads ID3v2.2/2.3/2.4 USLT/ULT frames; CLI auto-extracts from `.mp3`
 - **Plugin registries (v0.9.0)**: `ParserRegistry` / `SerializerRegistry` with overridable format mappings and extension lookup
+- **Line end times (v0.10.0)**: `LyricLine.end` + `durationMs()`; filled by SRT/VTT/ASS/SMI/TTML parsers, -1 for LRC; serializers prefer real end times
+- **Strict mode (v0.10.0)**: `parseText(..., strict: true)` throws `LrcException` with line/byte position on malformed lines; default lenient behavior unchanged
 - **Async parsing (v0.9.0)**: `parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll` built on `spawn` + `Future`; v0.9.3 adds `parseAsyncWith` / `parseBatchAsyncWith` for custom registries
 - **CLI batch conversion** (v0.5.0): `--batch <dir> --output-dir <dir> --format <lrc|srt|vtt|json|csv|txt>`
 
@@ -97,7 +99,7 @@ main() {
 
 ```bash
 cjpm build          # Build
-cjpm test           # Run 302 unit tests
+cjpm test           # Run 322 unit tests
 ```
 
 See [docs/BUILD.md](docs/BUILD.md) for detailed instructions.
