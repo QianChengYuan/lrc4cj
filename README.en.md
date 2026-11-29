@@ -4,6 +4,8 @@
 
 **Current version: v0.10.0** (v0.1.0 - v0.10.0 published) | Cangjie SDK 1.1.0 LTS
 
+`Latest` **v0.10.0** · 2026-11-29 · [Changelog](docs/CHANGELOG.md)
+
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 
 ## Features

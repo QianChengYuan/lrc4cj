@@ -4,6 +4,8 @@
 
 **当前版本：v0.10.0**（已发布中心仓 v0.1.0 ～ v0.10.0）| 仓颉 SDK 1.1.0 LTS
 
+`最新发布` **v0.10.0** · 2026-11-29 · [变更记录](docs/CHANGELOG.md)
+
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
 ## 特性

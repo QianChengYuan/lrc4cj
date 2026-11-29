@@ -73,7 +73,12 @@
 - Builder 模式 `LyricsBuilder`（链式构造，v0.3.0）
 - 流式解析 `parseLrcStream` / `parseSrtStream` / `parseWebVttStream`（逐行回调，O(单行缓冲)，v0.3.0）
 - CLI 演示程序与 API 示例集
-- 128 个单元测试、`testcase/` 13 份样本
+- 自动编码检测（UTF-16 / Big5 / Shift_JIS）与输出编码指定（v0.6.0 / v0.7.0）
+- SMI / TTML 解析、MP3 ID3 内嵌歌词（v0.8.0）
+- 插件化注册表与异步解析（v0.9.0）
+- TTML 逐字 / 译文 / amll:meta、LRC 毫秒无损、VTT 容错、ID3 unsynchronisation（v0.9.3）
+- 行结束时间 `LyricLine.end` / `durationMs()` 与严格模式（v0.10.0）
+- 322 个单元测试、`testcase/` 29 份样本
 
 ### 1.2 已完成的状态里程碑
 
@@ -99,6 +104,11 @@
 | 自动编码检测与 UTF-16/Big5/Shift_JIS 输入 | ✅ v0.7.0 完成 |
 | 多平台 CI（Linux 托管 + Windows 自托管） | ✅ v0.7.0 完成 |
 | 单元测试 237 个全绿 | ✅ v0.7.0 完成 |
+| 单元测试 274 个全绿、插件注册表 / 异步解析 | ✅ v0.9.0 完成 |
+| 评审修复（offset 往返、增强行前缀、缓存、VTT 首块、编码一致性、编辑器副作用），测试 291 | ✅ v0.9.1 完成 |
+| TTML 裸秒 begin（Apple Music / AMLL），测试 292 | ✅ v0.9.2 完成 |
+| TTML 逐字 / 译文 / 元数据、LRC 毫秒、VTT 容错、ID3 unsync、异步注册表注入，测试 302 | ✅ v0.9.3 完成 |
+| 行结束时间 + 严格模式，测试 322 | ✅ v0.10.0 完成 |
 
 ### 1.3 主要短板
 
@@ -175,7 +185,8 @@
 | ✅ 流式解析 | 大文件逐行回调 | P1 |
 | ✅ ASS/SSA | 基础解析，保留样式标签 | P2 |
 | ✅ SMI / TTML | v0.8.0 已完成：`SmiParser` / `TtmlParser`，解析-only | P2 |
-| ✅ 音频元数据 ID3 | v0.8.0 已完成：`lrc4cj.id3`，自实现无新依赖 | P2 |
+| ✅ 音频元数据 ID3 | v0.8.0 已完成：`lrc4cj.id3`，自实现无新依赖；v0.9.3 补 unsynchronisation | P2 |
+| ✅ 行结束时间 | v0.10.0：`LyricLine.end` + `durationMs()`，六解析器填充 | P1 |
 
 > **已移除**：KRC / QRC（见 2.4 非目标）
 
@@ -187,7 +198,9 @@
 | ✅ Builder 模式 | LyricsBuilder / 流式 API | P1 |
 | 不可变 / 可变 Lyrics | 提供安全编辑接口（`LyricsEditor` 已部分覆盖，此处指 frozen/immutable 变体）。**建议 v0.5.0 评估** | P1 |
 | ✅ 插件化架构 | v0.9.0 完成：`lrc4cj.plugin` 注册表（解析器/序列化器/扩展名），编码器注册暂未做 | P2 |
-| ✅ 异步 IO | v0.9.0 已完成：`lrc4cj.async` 基于 `spawn` + `Future` | P2 |
+| ✅ 异步 IO | v0.9.0 已完成：`lrc4cj.async` 基于 `spawn` + `Future`；v0.9.3 支持注入注册表 | P2 |
+| ✅ 严格模式 | v0.10.0：六解析器 opt-in，坏行不再静默跳过 | P1 |
+| ✅ TTML 逐字 / 译文 / 元数据 | v0.9.3：`<span begin>` → `LyricWord`、`x-translation`、`amll:meta` | P2 |
 
 ### 3.4 性能与健壮性
 
@@ -291,7 +304,7 @@
 
 > 落点（v0.8.0，2026-11-28）：`lrc4cj.core.SmiParser` / `TtmlParser` / `LyricFormat.Smi` / `.Ttml`、`lrc4cj.id3`；单测 237 → **261 例**（`parser_smi_ttml_test.cj` 15 例 + `id3_test.cj` 9 例）。TTML `1500ms` 误判为 `1500m` 已修复。
 
-> **大文件优化评估结论**：现有序列化器已用 `StringBuilder`，解析器逐行处理，`Lyrics` 构造一次排序并缓存时间戳数组；
+> **大文件优化评估结论**：现有序列化器已用 `StringBuilder`，解析器逐行处理，`Lyrics` 构造一次排序（v0.9.1 起不再缓存时间戳数组，`indexAt` 直接对 `lines` 二分）；
 > 主要可优化点是 `normalizeLineEndings` 的两次全量 `replace`，已在本版以 LF-only 快路径消除。
 > 内存池复用 `LyricLine` 与 `ByteBuffer` 替代 `String` 属于架构级改动，收益需真实大文件基准数据支撑，暂不投入。
 
@@ -303,6 +316,38 @@
 > 落点（v0.9.0，2026-11-28）：单测 261 → **274 例**（`plugin_test.cj` 9 例 + `async_test.cj` 4 例）；
 > `LyricFormat` 实现 `ToString`；注册表读写由 `Mutex` 保护。
 
+### v0.9.1 — 评审修复（2026-11-29 ✅ 已发布）
+
+- ✅ LRC `[offset]` 往返不再二次平移；增强行序列化保留文本前缀
+- ✅ 删除 `starts` 缓存，`indexAt` 直接二分；构造防御性拷贝
+- ✅ WebVTT 头与首 cue 同块可解析；六解析器 `parse` 启用自动编码检测
+- ✅ `LyricsEditor` 深拷贝 meta、继承 fileName；同步器跨行字回调修复
+- ✅ Builder.offset 与解析语义对齐；exportJson 补 extra/words；扩展名白名单
+- ✅ 新增 `regression_test.cj` 17 例，274 → 291
+
+### v0.9.2 — TTML 裸秒（2026-11-29 ✅ 已发布）
+
+- ✅ Apple Music / AMLL TTML 的裸秒 `begin="1.278"` 解析（真实样本行数 6/18 → 18/18、53/78 → 78/78）
+- ✅ 真实文件验证：SRT / ASS / VTT / SMI / LRC / ID3 共 12 个网络真实样本
+
+### v0.9.3 — 格式与体验增强（2026-11-29 ✅ 已发布）
+
+- ✅ TTML `<span begin>` 逐字、`x-translation` 译文、`amll:meta` 元数据
+- ✅ LRC 序列化毫秒无损（非整十毫秒输出三位）
+- ✅ WebVTT 容错：块内多条时间行、缺空行、正文含 `-->`
+- ✅ ID3 unsynchronisation（标签级 + v2.4 帧级）与空帧跳过
+- ✅ 异步 `parseAsyncWith` / `parseBatchAsyncWith` 注入自定义注册表
+- ✅ `v093_test.cj` 10 例，292 → 302
+
+### v0.10.0 — 行结束时间与严格模式（2026-11-29 ✅ 已发布）
+
+- ✅ `LyricLine.end` + `durationMs()`；SRT/VTT/ASS/SMI/TTML 解析填充
+- ✅ SRT/VTT 序列化优先真实时长；编辑器 / Builder / exportJson 同步维护
+- ✅ 六解析器 `parseText(..., strict: true)` 抛 `LrcException`（LRC 带行号/字节偏移）
+- ✅ ASS 三位小数按毫秒解析（修复 10× 放大）
+- ✅ `v0100_test.cj` 20 例，302 → 322
+
+> **0.10.0 破坏性变更**：`LyricLine` 新增 `end` 字段；使用位置参数构造的下游代码需改用命名参数 `end:` 或保持默认。
 ### v1.0.0 — 稳定版
 
 - API 冻结（需满足 2.3 前置条件）
@@ -331,7 +376,8 @@
 
 ### P1
 
-共 **19 项**（已完成 10 项，待完成 9 项）。
+> 以下为 v0.3.0 规划视角的清单；截至 v0.10.0，其中核心项均已完成（新增项见 5.4）。
+共 **19 项**（v0.3.0 规划时；核心项已完成）。
 
 #### 已完成 ✅
 
@@ -420,6 +466,18 @@
 > **难度说明**：S = 数十行/半天内，M = 数百行/1-2 天，L = 需架构调整/3+ 天
 >
 > **P2 定位**：远期需求，非主线路径。P1 全部完成后按用户反馈决定是否启动 P2，避免过早投入低频需求。
+
+### 5.4 后续计划（v0.11+ 候选）
+
+| 任务 | 说明 | 优先级 |
+|---|---|---|
+| `parse(path, strict!)` | 把严格模式暴露到文件入口，免去先读文本 | P1 |
+| 编码置信度 | `detectEncoding` 返回候选与置信度；无可信结果时提示显式 `decodeWithCharset` | P1 |
+| SMI / TTML / ASS 流式 | 复用逐行 / 逐块回调，统一 `parse*Stream` 命名 | P1 |
+| CI 加强 | cjlint 失败即阻断、`--coverage` 门禁、SDK 1.1/1.2 矩阵 | P1 |
+| ID3 SYLT | 同步歌词帧读取（逐行时间） | P2 |
+| 不可变 `Lyrics` 变体 | frozen 视图，避免外部改 `lines` 破坏二分假设 | P2 |
+| 覆盖率 > 80% | 当前行覆盖约 77%，补异常路径与边界样本 | P2 |
 
 ### 已移除
 
@@ -656,8 +714,8 @@ Windows 下另有实现细节需注意：stdin 默认为**文本模式**，可�
   - **`chardet4cj`**（Cangjie-TPC）—— 编码**检测**。对应 P1「自动编码检测」，v0.2.0 暂不引入（现有 BOM + UTF-8 校验 + GBK 回落已够用）
   - ~~`text_encoding4cj`~~ —— **已排除**。与 charset4cj 功能重叠（同为编码转换），且其 GBK 仅"部分支持"，弱于 charset4cj 的 GB18030；唯一优势 BOM 处理本项目已自行实现
   - `encoding4cj`（社区）—— **备选，暂不用**。encoding_rs 的仓颉移植，40 种编码、内置 BOM sniffing、`decode()` 返回 `hadErrors` 标记，覆盖率 89.93%，质量最优。但依赖 C FFI 且**官方称 Windows 构建路径未在真实硬件验证**，本项目开发环境为 Windows，风险较高。待其 Windows 支持被验证后再评估
-- 测试素材：`testcase/` 共 13 份（编号 01–13；13 为网易云风格真实样本，无元数据标签、三位小数时间戳）
-- 单元测试：188 个（v0.4.0 现状，随版本递增）
+- 测试素材：`testcase/` 共 29 份（含 GBK、BOM、UTF-16、畸形时间、无时间轴、SMI/TTML 等真实与边界样本）
+- 单元测试：322 个（v0.10.0 现状）
 
 ### 已解决的历史问题（留档）
 
