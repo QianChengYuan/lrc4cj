@@ -2,7 +2,7 @@
 
 > LRC / SRT lyrics and subtitle parser library for the Cangjie language.
 
-**Current version: v0.10.0** (v0.1.0 - v0.9.2 published; v0.9.3 / v0.10.0 pending release) | Cangjie SDK 1.1.0 LTS
+**Current version: v0.10.0** (v0.1.0 - v0.10.0 published) | Cangjie SDK 1.1.0 LTS
 
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 

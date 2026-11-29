@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.10.0**（已发布中心仓 v0.1.0 ～ v0.9.2；v0.9.3 / v0.10.0 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.10.0**（已发布中心仓 v0.1.0 ～ v0.10.0）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -281,7 +281,7 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 
 ## 变更记录
 
-### v0.10.0（待发布）
+### v0.10.0（2026-11-29）
 
 - **新增** `LyricLine.end` 与 `durationMs()`；六种字幕解析器填充结束时间（SMI 取下一 SYNC、TTML 取 end/dur、ASS 识别 End 字段），SRT/VTT 序列化优先真实时长
 - **新增** 严格模式：`parseText(..., strict: true)` 抛 `LrcException`，带行号/字节偏移；默认宽松模式不变
