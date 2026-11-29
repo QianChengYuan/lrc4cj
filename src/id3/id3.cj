@@ -6,7 +6,7 @@
 //
 // 支持的 ID3v2 版本：2.2 / 2.3 / 2.4。
 // 帧文本编码：Latin-1(0) / UTF-16 with BOM(1) / UTF-16BE(2) / UTF-8(3)。
-// 不做 unsynchronisation（0xFF 0x00 去同步）还原 —— 该场景在歌词帧中极罕见。
+// 支持 unsynchronisation（标签级 0x80 标志与 v2.4 帧级标志），空歌词帧会跳过继续找下一帧。
 package lrc4cj.id3
 
 import std.collection.*
@@ -50,6 +50,7 @@ public func parseId3LyricsBytes(data: Array<UInt8>): ?Id3Lyrics {
 
     let idLen = if (major == 2) { 3 } else { 4 }
     let headerLen = if (major == 2) { 6 } else { 10 }
+    let tagUnsync = (flags & UInt8(0x80)) != UInt8(0)
     while (offset + headerLen <= frameEnd) {
         let id = String.fromUtf8(data[offset..offset + idLen])
         let frameSize = if (major == 4) {
@@ -64,11 +65,40 @@ public func parseId3LyricsBytes(data: Array<UInt8>): ?Id3Lyrics {
             return None
         }
         if (id == "USLT" || id == "ULT") {
-            return parseLyricsFrame(data, offset + headerLen, frameSize, major)
+            // ID3v2.4 允许帧级 unsynchronisation（帧标志第二字节 0x02）；
+            // v2.3 只有标签级标志，标签级 unsync 作用于整个标签，但实现上按帧还原即可。
+            let frameUnsync = tagUnsync || (major == 4 && (data[offset + idLen + 4 + 1] & UInt8(0x02)) != UInt8(0))
+            var payload = data[offset + headerLen..offset + headerLen + frameSize]
+            if (frameUnsync) {
+                payload = deUnsynchronize(payload)
+            }
+            match (parseLyricsFrame(payload, major)) {
+                case Some(result) =>
+                    // 空歌词帧（有些文件用空 USLT 占位）继续找下一帧
+                    if (!result.text.trimAscii().isEmpty()) {
+                        return Some(result)
+                    }
+                case None => ()
+            }
         }
         offset += headerLen + frameSize
     }
     return None
+}
+
+// unsynchronisation 还原：把 0xFF 0x00 还原为 0xFF（ID3v2 规定的字节填充）。
+func deUnsynchronize(bytes: Array<UInt8>): Array<UInt8> {
+    let out = ArrayList<UInt8>()
+    var i = 0
+    while (i < bytes.size) {
+        out.add(bytes[i])
+        if (bytes[i] == UInt8(0xFF) && i + 1 < bytes.size && bytes[i + 1] == UInt8(0x00)) {
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    return out.toArray()
 }
 
 // ID3 内嵌歌词的解析结果。
@@ -122,17 +152,17 @@ func bigEndianInt(data: Array<UInt8>, offset: Int64, count: Int64): Int64 {
 }
 
 // 解析 USLT / ULT 帧：编码字节 + 3 字节语言 + 描述（以 0/00 结束）+ 歌词正文。
-func parseLyricsFrame(data: Array<UInt8>, start: Int64, size: Int64, version: Int64): ?Id3Lyrics {
-    if (size < 4) {
+func parseLyricsFrame(frame: Array<UInt8>, version: Int64): ?Id3Lyrics {
+    if (frame.size < 4) {
         return None
     }
-    let frameEnd = start + size
-    let encoding = data[start]
-    let language = String.fromUtf8(data[start + 1..start + 4])
+    let frameEnd = frame.size
+    let encoding = frame[0]
+    let language = String.fromUtf8(frame[1..4])
 
-    var descEnd = start + 4
+    var descEnd = 4
     if (encoding == 1 || encoding == 2) {
-        while (descEnd + 1 < frameEnd && !(data[descEnd] == UInt8(0) && data[descEnd + 1] == UInt8(0))) {
+        while (descEnd + 1 < frameEnd && !(frame[descEnd] == UInt8(0) && frame[descEnd + 1] == UInt8(0))) {
             descEnd += 2
         }
         if (descEnd + 1 >= frameEnd) {
@@ -140,7 +170,7 @@ func parseLyricsFrame(data: Array<UInt8>, start: Int64, size: Int64, version: In
         }
         descEnd += 2
     } else {
-        while (descEnd < frameEnd && data[descEnd] != UInt8(0)) {
+        while (descEnd < frameEnd && frame[descEnd] != UInt8(0)) {
             descEnd += 1
         }
         if (descEnd >= frameEnd) {
@@ -149,8 +179,8 @@ func parseLyricsFrame(data: Array<UInt8>, start: Int64, size: Int64, version: In
         descEnd += 1
     }
 
-    let descBytes = data[start + 4..descEnd - 1]
-    let textBytes = data[descEnd..frameEnd]
+    let descBytes = frame[4..descEnd - 1]
+    let textBytes = frame[descEnd..frameEnd]
     let description = match (decodeId3Text(descBytes, encoding)) {
         case Some(v) => v
         case None => return None

@@ -11,24 +11,33 @@
 //   </tt>
 //
 // 解析约定：
-// - begin 支持时钟形式（HH:MM:SS.mmm / MM:SS.mmm，可省略小数）、
+// - begin 支持时钟形式（HH:MM:SS.mmm / MM:SS.mmm，可省略小数）、裸秒（1.278，Apple Music/AMLL）、
 //   偏移形式（1.5s / 1500ms / 1m30s / 2h）与帧形式（10f）；
 // - 帧率从 ttp:frameRate 读取，缺省 30fps（无帧率信息的 TTML 以 30 为行业常见默认值）；
 // - end / dur 丢弃（Lyrics 模型仅含 start）；
-// - 行内 <span>/<br> 仅剥标记，<br> 转换行，不渲染样式；
+// - 行内 <span> 带 begin 时产出逐字时间（增强行）；<br> 转换行，不渲染样式；
+// - ttm:role="x-translation" 的译文从原文中剔除，附在本行 text 之后（以换行分隔），
+//   因此双语 TTML 会得到"原文\n译文"的单行文本，不丢失译文；
+// - amll:meta 的 musicName / artists / album 在无 <title> 时补全 meta；
 // - <title> 写入 meta.title；本版只做解析，不支持序列化。
 package lrc4cj.core
 
 import std.regex.*
 import std.collection.*
 import std.convert.*
+import std.sort.*
+import std.unicode.*
 import lrc4cj.model.*
 import lrc4cj.encoding.decodeText
 
 private let TTML_P_TAG = Regex(#"<[Pp]\b[^>]*>(.*?)</[Pp]>"#)
+private let TTML_SPAN_TAG = Regex(#"<[Ss][Pp][Aa][Nn]\b([^>]*)>(.*?)</[Ss][Pp][Aa][Nn]>"#)
 private let TTML_TIME_UNIT = Regex(#"(\d+(?:\.\d+)?)[hmsf]"#)
 private let TTML_FRAME_RATE = Regex(#"frameRate\s*=\s*["']?(\d+)["']?"#)
 private let TTML_TITLE_TAG = Regex(#"<(?:[Tt][Tt]:)?[Tt][Ii][Tt][Ll][Ee][^>]*>"#)
+private let AMLL_META_TAG = Regex(#"<amll:meta\b[^>]*>"#)
+private let AMLL_META_KEY = Regex(#"key\s*=\s*["']([^"']*)["']"#)
+private let AMLL_META_VALUE = Regex(#"value\s*=\s*["']([^"']*)["']"#)
 
 // 缺省帧率：TTML 未声明 ttp:frameRate 时按 30fps 换算帧偏移。
 private let DEFAULT_FRAME_RATE: Int64 = 30
@@ -56,8 +65,34 @@ public class TtmlParser <: DocumentParser<Lyrics> {
         let flat = normalized.replace("\n", " ")
 
         match (extractTagContent(flat, TTML_TITLE_TAG)) {
-            case Some(t) => meta.title = t
+            case Some(t) =>
+                if (!t.trimAscii().isEmpty()) {
+                    meta.title = t.trimAscii()
+                }
             case None => ()
+        }
+
+        // amll-ttml-db（Apple Music 逐词歌词库）用 <amll:meta key=".." value=".."/> 描述元数据，
+        // 没有 <title>；此处按 key 补全 title / artist / album（值保留原始大小写）。
+        for (md in AMLL_META_TAG.findAll(flat)) {
+            let tag = md.matchString()
+            let key = match (AMLL_META_KEY.find(tag, group: true)) {
+                case Some(k) => k.matchString(1)
+                case None => continue
+            }
+            let value = match (AMLL_META_VALUE.find(tag, group: true)) {
+                case Some(v) => v.matchString(1).trimAscii()
+                case None => continue
+            }
+            if (value.isEmpty()) {
+                continue
+            }
+            match (key.toLower()) {
+                case "musicname" => if (meta.title.isEmpty()) { meta.title = value }
+                case "artists" => if (meta.artist.isEmpty()) { meta.artist = value } else { meta.artist += "/" + value }
+                case "album" => if (meta.album.isEmpty()) { meta.album = value }
+                case _ => ()
+            }
         }
 
         let frameRate = match (TTML_FRAME_RATE.find(flat, group: true)) {
@@ -76,14 +111,63 @@ public class TtmlParser <: DocumentParser<Lyrics> {
                 case None => None
             }
             if (let Some(start) <- beginOpt) {
-                let body = stripMarkup(md.matchString(1)).trimAscii()
-                if (!body.isEmpty()) {
-                    lines.add(LyricLine(start, body, ArrayList<LyricWord>()))
+                let (bodyText, words) = parseTtmlParagraph(md.matchString(1), frameRate)
+                if (!bodyText.isEmpty()) {
+                    lines.add(LyricLine(start, bodyText, words))
                 }
             }
         }
         return Lyrics(meta, lines, fileName: fileName)
     }
+}
+
+// 解析一个 <p> 的正文：提取逐字 <span begin> 时间与译文 span。
+// 返回（行文本，逐字列表）。译文以换行附在行文本末尾；无译文时保持原文。
+func parseTtmlParagraph(rawBody: String, frameRate: Int64): (String, ArrayList<LyricWord>) {
+    let words = ArrayList<LyricWord>()
+    let translations = ArrayList<String>()
+    var cleaned = rawBody
+    for (sm in TTML_SPAN_TAG.findAll(rawBody, group: true)) {
+        let attrs = sm.matchString(1)
+        let inner = stripMarkup(sm.matchString(2)).trimAscii()
+        if (inner.isEmpty()) {
+            continue
+        }
+        let role = match (attributeValue(attrs, "ttm:role")) {
+            case Some(r) => r
+            case None => ""
+        }
+        if (role.contains("translation")) {
+            translations.add(inner)
+            cleaned = cleaned.replace(sm.matchString(), "")
+            continue
+        }
+        match (attributeValue(attrs, "begin")) {
+            case Some(b) =>
+                match (parseTtmlTime(b, frameRate)) {
+                    case Some(wordStart) => words.add(LyricWord(wordStart, inner))
+                    case None => ()
+                }
+            case None => ()
+        }
+    }
+    var text = stripMarkup(cleaned).trimAscii()
+    if (!translations.isEmpty() && !text.isEmpty()) {
+        let sb = StringBuilder()
+        sb.append(text)
+        sb.append("\n")
+        var first = true
+        for (t in translations) {
+            if (!first) {
+                sb.append(" / ")
+            }
+            sb.append(t)
+            first = false
+        }
+        text = sb.toString()
+    }
+    sort(words, by: {a: LyricWord, b: LyricWord => a.start.compare(b.start)}, stable: true)
+    return (text, words)
 }
 
 // 解析 TTML begin 偏移为毫秒。

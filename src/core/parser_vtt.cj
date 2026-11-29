@@ -62,43 +62,72 @@ public class WebVttParser <: DocumentParser<Lyrics> {
     }
 
     // 解析一个 cue 块。
-    // 结构：[identifier?] + 时间行（含 "-->"） + 正文行（可多行）
+    // 结构：[identifier?] + 时间行（含 "-->"） + 正文行（可多行）。
+    // 容错：不要求块内只有一条时间行；同一块里出现多条时间行时按顺序切成多个 cue，
+    // 用于解析 cue 之间缺少空行、甚至正文里出现 "-->" 的畸形文件（WPT 边界样本）。
     private func parseCueBlock(block: ArrayList<String>, lines: ArrayList<LyricLine>): Unit {
-        // 找时间行（含 "-->"）
-        var timeLineIdx = -1
-        var i = 0
-        while (i < block.size) {
-            if (block[i].contains("-->")) {
-                timeLineIdx = i
-                break
-            }
-            i += 1
-        }
-        if (timeLineIdx < 0) {
-            return // 无时间行，跳过
-        }
-        let timeLine = block[timeLineIdx]
-        let parts = timeLine.split("-->")
-        if (parts.size < 2) {
-            return
-        }
-        // 解析起始时间（忽略 cue settings，取 parts[0] 即可）
-        match (parseWebVttTime(parts[0].trimAscii())) {
+        parseVttCues(block, {line: LyricLine => lines.add(line)})
+    }
+}
+
+// 把一个块内的所有 cue 解析出来并回调。
+// 只有"两侧都能解析成 WebVTT 时间"的行才被当作时间行，因此正文里的 "-->" 不会被误判。
+// 时间行之前的行（WEBVTT 头 / cue identifier / 垃圾行）忽略；时间行之后的行累积为正文，
+// 直到遇到下一条时间行或块结束。
+func parseVttCues(block: ArrayList<String>, onLine: (LyricLine) -> Unit): Unit {
+    var currentStart: ?Int64 = None
+    var textRows = ArrayList<String>()
+    for (row in block) {
+        match (tryParseVttTimingLine(row)) {
             case Some(start) =>
-                // 正文 = 时间行之后的所有行，用 \n 连接
-                let textSb = StringBuilder()
-                var first = true
-                var j = timeLineIdx + 1
-                while (j < block.size) {
-                    if (!first) {
-                        textSb.append("\n")
-                    }
-                    textSb.append(block[j])
-                    first = false
-                    j += 1
+                flushVttCue(currentStart, textRows, onLine)
+                textRows = ArrayList<String>()
+                currentStart = Some(start)
+            case None =>
+                match (currentStart) {
+                    case Some(_) => textRows.add(row)
+                    case None => ()
                 }
-                lines.add(LyricLine(start, textSb.toString(), ArrayList<LyricWord>()))
-            case None => return
         }
+    }
+    flushVttCue(currentStart, textRows, onLine)
+}
+
+// 时间行解析：返回起始毫秒；结束时间与 cue settings 仅用于校验，不进入模型。
+func tryParseVttTimingLine(row: String): ?Int64 {
+    let parts = row.split("-->")
+    if (parts.size < 2) {
+        return None
+    }
+    let startText = parts[0].trimAscii()
+    let endAndSettings = parts[1].trimAscii()
+    // cue settings 以空格分隔，结束时间取第一段
+    let endText = endAndSettings.split(" ")[0]
+    match (parseWebVttTime(startText)) {
+        case Some(start) =>
+            match (parseWebVttTime(endText)) {
+                case Some(_) => return Some(start)
+                case None => return None
+            }
+        case None => return None
+    }
+}
+
+func flushVttCue(start: ?Int64, textRows: ArrayList<String>, onLine: (LyricLine) -> Unit): Unit {
+    match (start) {
+        case Some(s) =>
+            if (!textRows.isEmpty()) {
+                let sb = StringBuilder()
+                var first = true
+                for (row in textRows) {
+                    if (!first) {
+                        sb.append("\n")
+                    }
+                    sb.append(row)
+                    first = false
+                }
+                onLine(LyricLine(s, sb.toString(), ArrayList<LyricWord>()))
+            }
+        case None => ()
     }
 }

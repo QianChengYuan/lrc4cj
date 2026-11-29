@@ -16,9 +16,14 @@ import lrc4cj.model.*
 import lrc4cj.plugin.ParserRegistry
 
 // 异步解析文件：在独立线程中完成格式探测与解析。
-// 使用 ParserRegistry 的默认注册项，因此支持全部内置格式与 .mp3 之外的扩展名兜底。
+// 使用 ParserRegistry 的默认注册项，因此支持全部内置格式与扩展名兜底。
 public func parseAsync(path: String): Future<Lyrics> {
-    let registry = ParserRegistry()
+    return parseAsyncWith(ParserRegistry(), path)
+}
+
+// 异步解析文件（使用调用方提供的注册表）：可用于注入自定义解析器/扩展名。
+// 注意：注册表在多个任务间共享，注册行为应事先完成；parse 本身只读。
+public func parseAsyncWith(registry: ParserRegistry, path: String): Future<Lyrics> {
     return spawn { =>
         registry.parse(path)
     }
@@ -45,6 +50,15 @@ public func parseBatchAsync(paths: Array<String>): Array<Future<Lyrics>> {
     let futures = ArrayList<Future<Lyrics>>()
     for (path in paths) {
         futures.add(parseAsync(path))
+    }
+    return futures.toArray()
+}
+
+// 并行解析多个文件（共享调用方提供的注册表）。
+public func parseBatchAsyncWith(registry: ParserRegistry, paths: Array<String>): Array<Future<Lyrics>> {
+    let futures = ArrayList<Future<Lyrics>>()
+    for (path in paths) {
+        futures.add(parseAsyncWith(registry, path))
     }
     return futures.toArray()
 }

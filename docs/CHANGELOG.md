@@ -10,7 +10,37 @@
 
 ---
 
-## [未发布]（0.9.2）
+## [未发布]（0.9.3）
+
+### Added
+
+- **TTML 逐字时间**：`<p>` 内的 `<span begin="...">` 转为 `LyricWord`，得到增强歌词；`ttm:role="x-translation"`
+  译文从原文移除并以换行附在行文本后，不再与原文混排。真实 AMLL 文件解析出 137 / 602 个逐字时间。
+- **TTML / AMLL 元数据**：读取 `<amll:meta key="musicName|artists|album">` 映射到 `meta.title/artist/album`
+  （多个 artists 以 `/` 连接），Apple Music / AMLL 导出文件不再丢标题与歌手。
+- **`parseAsyncWith` / `parseBatchAsyncWith`**：异步入口可注入自定义 `ParserRegistry`，修复 `parseAsync`
+  每次新建默认注册表、用户注册项不生效的问题。
+
+### Changed
+
+- **LRC 序列化保留毫秒**：毫秒为 10 的整数倍时仍输出两位厘秒，否则输出三位毫秒，`parse → serializeLrc → parse`
+  时间完全一致；真实文件 47 行往返由 41 行时间偏移降为 0。
+- **WebVTT 容错**：块内多条时间行、cue 间缺空行、正文含 `-->` 时不再整块丢弃，批量与流式统一按
+  「两侧都能解析成时间」切分 cue。
+
+### Fixed
+
+- **ID3 只取首个 USLT/ULT**：遇到空歌词帧会继续找下一个；支持标签级（flags 0x80）与 v2.4 帧级
+  （flags2 0x02）unsynchronisation，`FF 00` 还原为 `FF`。
+
+### Tests
+
+- 新增 `src/test/v093_test.cj`（10 例），覆盖 TTML 逐字/译文/元数据、LRC 毫秒、VTT 容错、ID3 unsync 与空帧、
+  异步注册表注入；TOTAL 292 → 302，全部通过。
+
+---
+
+## [已发布]（0.9.2）
 
 ### Fixed
 
@@ -25,7 +55,7 @@
 
 ---
 
-## [未发布]（0.9.1）
+## [已发布]（0.9.1）
 
 ### Fixed
 

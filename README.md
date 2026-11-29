@@ -2,7 +2,7 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.9.2**（已发布中心仓 v0.1.0 ～ v0.7.0，v0.8.0 / v0.9.0 / v0.9.1 / v0.9.2 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.9.3**（已发布中心仓 v0.1.0 ～ v0.9.2，v0.9.3 待发布）| 仓颉 SDK 1.1.0 LTS
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -31,10 +31,10 @@
 - **播放器同步器**：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange`）
 - **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
 - **ASS/SSA 基础解析**：`AssParser` 解析 ASS/SSA 字幕，保留样式标签
-- **SMI / TTML 解析**（v0.8.0）：`SmiParser`（SAMI，`<SYNC Start=毫秒>`）/ `TtmlParser`（TTML/DFXP，支持时钟、裸秒、偏移与帧时间）；解析-only，不支持序列化
+- **SMI / TTML 解析**（v0.8.0）：`SmiParser`（SAMI，`<SYNC Start=毫秒>`）/ `TtmlParser`（TTML/DFXP，支持时钟、裸秒、偏移与帧时间；v0.9.3 起解析 `<span begin>` 逐字时间、`x-translation` 译文与 `amll:meta` 元数据）；解析-only，不支持序列化
 - **MP3 内嵌歌词**（v0.8.0）：`parseId3Lyrics` / `parseId3LyricsBytes` 读取 ID3v2.2/2.3/2.4 的 USLT/ULT 帧（Latin-1 / UTF-16 / UTF-8），CLI 与 `--batch` 对 `.mp3` 自动提取；只读不改标签
 - **插件化注册表**（v0.9.0）：`ParserRegistry` / `SerializerRegistry` 可按格式注册或覆盖解析器与序列化器，并维护扩展名映射；内置实现默认注册，线程安全
-- **异步解析**（v0.9.0）：`parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll` 基于 `spawn` + `Future`，把阻塞 IO 与解析放到独立仓颉线程
+- **异步解析**（v0.9.0）：`parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll` 基于 `spawn` + `Future`，把阻塞 IO 与解析放到独立仓颉线程；v0.9.3 新增 `parseAsyncWith` / `parseBatchAsyncWith` 注入自定义 `ParserRegistry`
 - **CLI 批量转换**（v0.5.0）：`--batch <目录> --output-dir <目录> --format <lrc|srt|vtt|json|csv|txt>` 递归扫描批量转换
 - **自动编码检测**（v0.7.0）：`detectEncoding` / `decodeText(data, autoDetect: true)`，BOM + UTF-8 校验 + UTF-16 NUL 特征 + 统计打分
 - **输入编码扩展**（v0.7.0）：`decodeWithCharset` 支持 UTF-16LE/BE（自动剥 BOM）、Big5、Shift_JIS、GBK 等 charset4cj 注册编码；CLI `--input-encoding <名称|auto>`
@@ -91,7 +91,7 @@ main() {
 | WebVTT | ✅ | ✅ | `WebVttParser` / `serializeWebVtt`，NOTE/STYLE 跳过 |
 | ASS / SSA | ✅ | — | `AssParser`，样式标签原样保留；暂无序列化 |
 | SMI / SAMI | ✅（v0.8.0） | — | `SmiParser`，`<SYNC Start=毫秒>`；暂无序列化 |
-| TTML / DFXP | ✅（v0.8.0） | — | `TtmlParser`，begin 支持时钟/裸秒/偏移/帧；暂无序列化 |
+| TTML / DFXP | ✅（v0.8.0） | — | `TtmlParser`，begin 支持时钟/裸秒/偏移/帧；v0.9.3 起支持逐字 `<span begin>`、译文与 `amll:meta`；暂无序列化 |
 | MP3 内嵌（ID3v2） | ✅（v0.8.0） | — | `parseId3Lyrics`，读取 USLT/ULT 帧后按文本内容分派解析 |
 | plain 文本 | ✅ | — | `LrcParser().parsePlain(text)`，时间轴置 0 |
 
@@ -127,7 +127,7 @@ main() {
 | `lrc4cj.core` | `parseTimestamp` `parseSrtTime` `formatLrcTime` `formatSrtTime` `detectFormat` `LyricFormat` `LrcParser` `SrtParser` `WebVttParser` `AssParser` `SmiParser` `TtmlParser` `serializeLrc` `serializeSrt` `serializeBytes` `lrcToSrt` `srtToLrc` `DocumentParser` |
 | `lrc4cj.id3` | `parseId3Lyrics` `parseId3LyricsBytes` `Id3Lyrics`（v0.8.0 新增） |
 | `lrc4cj.plugin` | `ParserRegistry` `SerializerRegistry`（v0.9.0 新增） |
-| `lrc4cj.async` | `parseAsync` `parseTextAsync` `parseBatchAsync` `waitAll`（v0.9.0 新增） |
+| `lrc4cj.async` | `parseAsync` `parseTextAsync` `parseBatchAsync` `waitAll` `parseAsyncWith` `parseBatchAsyncWith`（v0.9.0 新增，v0.9.3 补注入入口） |
 | `lrc4cj.sync` | `locateIndex` |
 
 > 完整 API 签名与使用示例见 [docs/API.md](docs/API.md)。
@@ -227,7 +227,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（292 例）
+# 2. 运行单元测试（302 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -278,12 +278,22 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 
 ## 变更记录
 
-### v0.9.2（待发布）
+### v0.9.3（待发布）
+
+- **新增** TTML 逐字时间：行内 `<span begin="...">` 转为 `LyricWord`，得到增强歌词；`ttm:role="x-translation"` 译文以换行附在行文本后，不再与原文混排
+- **新增** `amll:meta` 元数据映射：`musicName` / `artists` / `album` 补全 `meta.title` / `meta.artist` / `meta.album`（Apple Music / AMLL 导出文件不再丢标题与歌手）
+- **优化** LRC 序列化保留毫秒：非整十毫秒输出三位（`[00:15.525]`），真实文件往返由 41 行时间偏移降为 0
+- **修复** WebVTT 块内多条时间行 / 正文含 `-->` 时整块丢弃；批量与流式统一按「两侧都能解析成时间」切分 cue
+- **修复** ID3 USLT 只取首个帧：跳过空歌词帧；支持标签级与 v2.4 帧级 unsynchronisation
+- **新增** `parseAsyncWith` / `parseBatchAsyncWith`：异步入口可注入自定义 `ParserRegistry`
+- **测试** 新增 `v093_test.cj` 10 例，292 → 302；真实 AMLL TTML 解析出 137 / 602 个逐字时间
+
+### v0.9.2
 
 - **修复** TTML 裸秒 `begin`（如 Apple Music / AMLL 的 `begin="1.278"`）被丢弃；真实 AMLL 文件行数由 6/18、53/78 恢复为 18/18、78/78
 - **测试** 新增 `bareSecondsBegin` 用例，291 → 292
 
-### v0.9.1（待发布）
+### v0.9.1
 
 - **修复** LRC `[offset]` 序列化往返：写回原始时间并保留标签，`parse → serialize → parse` 不再二次平移
 - **修复** 增强 LRC 序列化丢失 `<time>` 之前的普通文本前缀；`words` 与 `text` 失配时退化为纯文本

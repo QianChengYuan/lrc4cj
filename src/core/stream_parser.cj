@@ -141,38 +141,7 @@ func parseSrtBlockStream(block: ArrayList<String>, onLine: (LyricLine) -> Unit):
     }
 }
 
-// WebVTT 块流式解析
+// WebVTT 块流式解析：复用与批量解析相同的 cue 切分逻辑（容忍块内多条时间行）。
 func parseVttBlockStream(block: ArrayList<String>, onLine: (LyricLine) -> Unit): Unit {
-    var timeLineIdx = -1
-    var i = 0
-    while (i < block.size) {
-        if (block[i].contains("-->")) {
-            timeLineIdx = i
-            break
-        }
-        i += 1
-    }
-    if (timeLineIdx < 0) {
-        return
-    }
-    let parts = block[timeLineIdx].split("-->")
-    if (parts.size < 2) {
-        return
-    }
-    match (parseWebVttTime(parts[0].trimAscii())) {
-        case Some(start) =>
-            let textSb = StringBuilder()
-            var first = true
-            var j = timeLineIdx + 1
-            while (j < block.size) {
-                if (!first) {
-                    textSb.append("\n")
-                }
-                textSb.append(block[j])
-                first = false
-                j += 1
-            }
-            onLine(LyricLine(start, textSb.toString(), ArrayList<LyricWord>()))
-        case None => ()
-    }
+    parseVttCues(block, onLine)
 }

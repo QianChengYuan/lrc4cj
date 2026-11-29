@@ -2,7 +2,7 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.9.0
+> 库版本：0.9.3
 
 ## 目录
 
@@ -921,7 +921,7 @@ public class SrtParser <: DocumentParser<Lyrics> {
 }
 ```
 
-按空行分块，每块：序号行（容错忽略）+ 时间行（含 `-->`）+ 正文行（可多行）。结束时间在解析侧丢弃（`Lyrics` 模型仅含 `start`），序列化时由 `serializer` 估算。`parse` 自动填充 `fileName` 并启用 GBK 回落。
+按空行分块，每块：序号行（容错忽略）+ 时间行（含 `-->`）+ 正文行（可多行）。结束时间在解析侧丢弃（`Lyrics` 模型仅含 `start`），序列化时由 `serializer` 估算。`parse` 自动填充 `fileName` 并启用自动编码检测（GBK 回落）。
 
 ### WebVTT 解析器（v0.3.0 新增）
 
@@ -944,8 +944,9 @@ public class WebVttParser <: DocumentParser<Lyrics> {
 - `NOTE` 块为注释，`STYLE` 块为样式定义，均跳过
 - cue settings（`align`/`position`/`size`/`line`）在时间行后，解析侧丢弃
 - 正文中的样式标签（`<c>`/`<b>`/`<i>`/`<u>`）原样保留在 `text` 中
+- **容错**（v0.9.3）：cue 之间缺少空行、同一块内出现多条时间行时按时间行切分；只有 `-->` 两侧都能解析成时间才算时间行，正文里的 `-->` 不会误判；`WEBVTT` 头与首条 cue 同块也能解析（v0.9.1）
 
-`parse` 自动填充 `fileName` 并启用 GBK 回落。
+`parse` 自动填充 `fileName` 并启用自动编码检测（GBK 回落）。
 
 ### ASS/SSA 解析器（v0.4.0 新增）
 
@@ -1025,6 +1026,10 @@ public class TtmlParser <: DocumentParser<Lyrics> {
 | 偏移 | `1.5s` / `1500ms` / `1m30s` / `2h` | 按单位累加；`ms` 优先于 `m` 处理 |
 | 帧 | `10f` | `10 * 1000 / frameRate`；帧率取 `ttp:frameRate`，缺省 30fps |
 
+**逐字与译文**（v0.9.3 新增）：`<p>` 内的 `<span begin="...">` 会转为 `LyricWord`（`start` 取 `begin`，`text` 取 span 内文本），得到增强歌词；`ttm:role="x-translation"` 的译文 span 会从原文中移除，并以换行附在行文本之后（`原文\n译文`），不丢失译文。无 `begin` 的 span 仅剥离标签。
+
+**元数据**（v0.9.3 新增）：除 `<title>` 外，还读取 AMLL / Apple Music 的 `<amll:meta key="..." value="..."/>`，把 `musicName` / `artists` / `album` 映射到 `meta.title` / `meta.artist` / `meta.album`（多个 `artists` 以 `/` 连接，值保留原始大小写）。
+
 `<span>` 等行内标签剥离，`<br>` 转换行；`end` / `dur` 丢弃（模型仅含 `start`）；`<title>` 写入 `meta.title`。
 无 `begin` 的 `<p>` 跳过；`Lyrics` 构造时按 `start` 升序稳定排序。
 
@@ -1037,6 +1042,8 @@ public func serializeLrc(lyrics: Lyrics): String
 ```
 
 将 `Lyrics` 序列化为 LRC 文本。输出：元数据行 + `[mm:ss.cc]text` 行。增强行输出 `<mm:ss.cc>word` 逐字标记，并保留 `<time>` 之前的普通文本前缀（v0.9.1 修复）；`words` 与 `text` 失配时退化为纯文本行，保证文本不丢失。
+
+> **毫秒精度**（v0.9.3）：毫秒为 10 的整数倍时输出两位厘秒（`[00:16.28]`），否则输出三位毫秒（`[00:15.525]`），因此 `parse → serializeLrc → parse` 时间完全一致；真实 AMLL 文件 47 行往返由 41 行时间偏移降为 0。
 
 > **offset 往返**（v0.9.1 修复）：解析时 `[offset:N]` 已加到行/词时间上，序列化时写回原始时间（减去 `N`）并保留 `[offset:N]` 标签，因此 `parse → serializeLrc → parse` 时间不变。
 >
@@ -1235,7 +1242,8 @@ public func parseId3LyricsBytes(data: Array<UInt8>): ?Id3Lyrics
 从内存字节解析（适合已经读入文件或网络流的场景）。无标签/无歌词帧/文本解码失败返回 `None`。
 
 **支持范围**：syncsafe 标签/帧大小（v2.4）、扩展头跳过、文本编码 0=Latin-1 / 1=UTF-16 with BOM /
-2=UTF-16BE / 3=UTF-8。不做 unsynchronisation 还原（歌词帧中极罕见）。
+2=UTF-16BE / 3=UTF-8；**unsynchronisation**（v0.9.3）：标签级（头 flags 0x80）与 v2.4 帧级（帧 flags2 0x02）
+均会把 `FF 00` 还原为 `FF`；遇到空歌词帧会继续找下一个 USLT/ULT 帧。
 
 **歌词分派**：提取出的文本交给 `detectFormat`，按 LRC / SRT / WebVTT 选择解析器；无法识别时按纯文本
 （`LrcParser().parsePlain`，时间轴置 0）。CLI 对 `.mp3` 扩展名在格式探测之前先尝试 ID3 提取，
@@ -1310,6 +1318,24 @@ public func parseAsync(path: String): Future<Lyrics>
 ```
 
 在独立线程中完成格式探测与解析（内部走 `ParserRegistry` 默认注册项）。
+
+### `parseAsyncWith` / `parseBatchAsyncWith`（v0.9.3 新增）
+
+```cangjie
+public func parseAsyncWith(registry: ParserRegistry, path: String): Future<Lyrics>
+public func parseBatchAsyncWith(registry: ParserRegistry, paths: Array<String>): Array<Future<Lyrics>>
+```
+
+与 `parseAsync` / `parseBatchAsync` 相同，但使用调用方传入的 `ParserRegistry`，因此自定义注册的格式、
+扩展名与解析器在异步入口同样生效：
+
+```cangjie
+let registry = ParserRegistry()
+registry.register(LyricFormat.Lrc, CustomLrcParser())
+let lyrics = parseAsyncWith(registry, "song.lrc").get()
+```
+
+`parseAsync(path)` 等价于 `parseAsyncWith(ParserRegistry(), path)`（每次新建默认注册表）。
 
 ### `parseTextAsync`
 

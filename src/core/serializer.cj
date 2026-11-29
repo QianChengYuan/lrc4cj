@@ -24,6 +24,32 @@ func offsetBack(value: Int64, offset: Int64): Int64 {
     }
 }
 
+// LRC 时间标签：毫秒为 10 的整数倍时沿用两位厘秒（[mm:ss.cc]），
+// 否则输出三位毫秒（[mm:ss.mmm]），保证 parse→serialize 时间无损。
+// 例如真实文件里的 [00:15.525] 不再被截断成 [00:15.52]。
+func formatLrcTimePrecise(totalMs: Int64): String {
+    if (totalMs % 10 == 0) {
+        return formatLrcTime(totalMs)
+    }
+    let ms = if (totalMs < 0) {
+        0
+    } else {
+        totalMs
+    }
+    let minutes = ms / 60000
+    let seconds = (ms % 60000) / 1000
+    let millis = ms % 1000
+    return "${padLrc(minutes, 2)}:${padLrc(seconds, 2)}.${padLrc(millis, 3)}"
+}
+
+func padLrc(value: Int64, width: Int64): String {
+    var s = "${value}"
+    while (s.size < width) {
+        s = "0" + s
+    }
+    return s
+}
+
 // 将 Lyrics 序列化为 LRC 文本。
 // 输出：元数据行 + [mm:ss.cc]text 行。
 // - meta.offset 非 0 时，行/词时间写回原始值（减去 offset），offset 标签仍保留，
@@ -65,7 +91,7 @@ public func serializeLrc(lyrics: Lyrics): String {
     // 行
     let offset = meta.offset
     for (line in lyrics.lines) {
-        sb.append("[${formatLrcTime(offsetBack(line.start, offset))}]")
+        sb.append("[${formatLrcTimePrecise(offsetBack(line.start, offset))}]")
         if (line.isEnhanced()) {
             let joined = StringBuilder()
             for (w in line.words) {
@@ -78,7 +104,7 @@ public func serializeLrc(lyrics: Lyrics): String {
                     sb.append(substring(line.text, 0, prefixLen))
                 }
                 for (w in line.words) {
-                    sb.append("<${formatLrcTime(offsetBack(w.start, offset))}>${w.text}")
+                    sb.append("<${formatLrcTimePrecise(offsetBack(w.start, offset))}>${w.text}")
                 }
             } else {
                 // words 与 text 失配（例如手工编辑后）：保文本，丢弃逐字标记

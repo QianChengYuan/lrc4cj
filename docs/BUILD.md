@@ -59,7 +59,7 @@ cjpm build          # 重新构建
 
 ## 二、运行单元测试
 
-测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **292 个测试用例**：
+测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **302 个测试用例**：
 
 | 测试文件 | 用例数 | 覆盖内容 |
 |---|---|---|
@@ -86,13 +86,15 @@ cjpm build          # 重新构建
 | `async_test.cj` | 4 | 异步文件/文本解析、批量并行与顺序保持（v0.9.0 新增） |
 | `filename_test.cj` | 29 | 文件名兜底：parseFileName 切分、stripTrackNumber 剥离、bestTitle/bestArtist 懒推断 |
 | `fixture_test.cj` | 11 | 真实样本端到端：UTF-8/GBK/BOM/CRLF/乱序/脏数据/SRT |
+| `regression_test.cj` | 17 | 评审回归：offset 往返、增强前缀、indexAt、VTT 首块、UTF-16、Editor 副作用（v0.9.1 新增） |
+| `v093_test.cj` | 10 | TTML 逐字/译文/amll:meta、LRC 毫秒、VTT 容错、ID3 unsync 与空帧、异步注册表注入（v0.9.3 新增） |
 
 ```bash
 # 在 lrc4cj/ 目录下
 cjpm test
 ```
 
-预期输出包含 `success`，表示全部 292 例通过。
+预期输出包含 `success`，表示全部 302 例通过。
 
 ### 测试素材
 
