@@ -31,7 +31,7 @@
 - **播放器同步器**：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange`）
 - **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
 - **ASS/SSA 基础解析**：`AssParser` 解析 ASS/SSA 字幕，保留样式标签
-- **SMI / TTML 解析**（v0.8.0）：`SmiParser`（SAMI，`<SYNC Start=毫秒>`）/ `TtmlParser`（TTML/DFXP，支持时钟、偏移与帧时间）；解析-only，不支持序列化
+- **SMI / TTML 解析**（v0.8.0）：`SmiParser`（SAMI，`<SYNC Start=毫秒>`）/ `TtmlParser`（TTML/DFXP，支持时钟、裸秒、偏移与帧时间）；解析-only，不支持序列化
 - **MP3 内嵌歌词**（v0.8.0）：`parseId3Lyrics` / `parseId3LyricsBytes` 读取 ID3v2.2/2.3/2.4 的 USLT/ULT 帧（Latin-1 / UTF-16 / UTF-8），CLI 与 `--batch` 对 `.mp3` 自动提取；只读不改标签
 - **插件化注册表**（v0.9.0）：`ParserRegistry` / `SerializerRegistry` 可按格式注册或覆盖解析器与序列化器，并维护扩展名映射；内置实现默认注册，线程安全
 - **异步解析**（v0.9.0）：`parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll` 基于 `spawn` + `Future`，把阻塞 IO 与解析放到独立仓颉线程
@@ -91,7 +91,7 @@ main() {
 | WebVTT | ✅ | ✅ | `WebVttParser` / `serializeWebVtt`，NOTE/STYLE 跳过 |
 | ASS / SSA | ✅ | — | `AssParser`，样式标签原样保留；暂无序列化 |
 | SMI / SAMI | ✅（v0.8.0） | — | `SmiParser`，`<SYNC Start=毫秒>`；暂无序列化 |
-| TTML / DFXP | ✅（v0.8.0） | — | `TtmlParser`，begin 支持时钟/偏移/帧；暂无序列化 |
+| TTML / DFXP | ✅（v0.8.0） | — | `TtmlParser`，begin 支持时钟/裸秒/偏移/帧；暂无序列化 |
 | MP3 内嵌（ID3v2） | ✅（v0.8.0） | — | `parseId3Lyrics`，读取 USLT/ULT 帧后按文本内容分派解析 |
 | plain 文本 | ✅ | — | `LrcParser().parsePlain(text)`，时间轴置 0 |
 

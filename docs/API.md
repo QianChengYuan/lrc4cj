@@ -1488,6 +1488,8 @@ main() {
 
 ### 8. 编码探测
 
+`detectBom` 只判断 BOM 类型；能否解码取决于 `decodeText` 的参数（默认严格 UTF-8，`autoDetect: true` 时按 BOM/启发式解码）。
+
 ```cangjie
 import lrc4cj.encoding.*
 import lrc4cj.model.*
@@ -1497,11 +1499,11 @@ main() {
     let bytes = File.readFrom(Path("song.lrc"))
     match (detectBom(bytes)) {
         case Some(BomKind.Utf8)    => println("UTF-8 BOM")
-        case Some(BomKind.Utf16Le) => println("UTF-16LE BOM（不支持）")
-        case Some(BomKind.Utf16Be) => println("UTF-16BE BOM（不支持）")
+        case Some(BomKind.Utf16Le) => println("UTF-16LE BOM（autoDetect 时可解码）")
+        case Some(BomKind.Utf16Be) => println("UTF-16BE BOM（autoDetect 时可解码）")
         case None                  => println("无 BOM（按 UTF-8 处理）")
     }
-    // 解码（非法编码会抛 LrcException）
+    // 解码：默认严格 UTF-8，非法编码抛 LrcException
     try {
         let text = decodeText(bytes)
         println("解码成功，长度: ${text.size}")
