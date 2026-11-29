@@ -107,6 +107,21 @@ cjpm test
 
 > 测试通过 `src/test/helpers.cj` 自动定位 `testcase/` 目录，兼容从工程根目录或子目录运行。
 
+### 持续集成
+
+仓库带两套 CI 配置，提交到远端后自动执行相同的三步：`cjpm build` → `cjpm test` → `examples` 下 `cjpm build`。
+
+- `.gitcode/workflows/ci.yml`（GitCode）：Linux 托管机 + Windows self-hosted，假定 SDK 已预装。
+- `.github/workflows/ci.yml`（GitHub Actions）：`ubuntu-latest` + `windows-latest` 矩阵，通过 [`Zxilly/setup-cangjie@v3`](https://github.com/Zxilly/setup-cangjie) 安装仓颉；1.1.0 属于 **sts** 通道（`channel: sts`），用 `lts` 会报 `Version '1.1.0' not found in any channel`。v0.11.0 起两平台均为绿色。
+
+本地复现 CI 等价于依次执行：
+
+```bash
+cjpm build
+cjpm test
+cd examples && cjpm build
+```
+
 ---
 
 ## 三、构建并运行 CLI
