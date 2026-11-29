@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Cangjie ${{ matrix.version }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        version: ["1.1.0"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Cangjie
+        uses: Zxilly/setup-cangjie@v3
+        with:
+          channel: lts
+          version: ${{ matrix.version }}
+
+      - name: Toolchain versions
+        run: |
+          cjc --version
+          cjpm --version
+
+      - name: Build library
+        run: cjpm build
+
+      - name: Run tests
+        run: cjpm test
+
+      - name: Build examples
+        working-directory: examples
+        run: cjpm build

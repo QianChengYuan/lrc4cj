@@ -10,6 +10,15 @@
 
 ---
 
+## [未发布]（0.11.0）
+
+### Added
+- `parse(path, strict: true)`：六个解析器文件入口支持严格模式
+- `analyzeEncoding` / `EncodingGuess` / `EncodingCandidate`：编码检测置信度与候选列表
+
+### Tests
+- 新增 `v011_test.cj` 7 例，322 → 329
+
 ## [0.10.0]（2026-11-29）
 
 ### Added
@@ -152,7 +161,8 @@
 ### Changed
 
 - `cjpm.toml` 版本号 `0.7.0` → `0.8.0`，description 补充 SMI / TTML。
-- `normalizeLineEndings` 对 LF-only 输入直接返回原串，避免两次全量 `replace` 产生的临时拷贝（大文件优化的低风险部分）。
+- 
+ormalizeLineEndings` 对 LF-only 输入直接返回原串，避免两次全量 `replace` 产生的临时拷贝（大文件优化的低风险部分）。
 - `serializeBytes` 对 `.Smi` / `.Ttml` 抛 `UnsupportedFormat`（与 `.Ass` 一致，解析-only）。
 
 ### Bug Fixes

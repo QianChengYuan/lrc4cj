@@ -3,7 +3,7 @@
 > 项目：lrc4cj —— 仓颉语言 LRC/SRT 歌词与字幕解析库
 > 基线：Cangjie SDK 1.1.0 LTS
 > 许可证：MulanPSL-2.0
-> 当前版本：v0.10.0（已发布中心仓 v0.1.0 ～ v0.10.0）
+> 当前版本：v0.11.0（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0 待发布）
 > 文档目标：明确改进方向、优先级、版本规划与验收标准
 
 ---
@@ -78,7 +78,7 @@
 - 插件化注册表与异步解析（v0.9.0）
 - TTML 逐字 / 译文 / amll:meta、LRC 毫秒无损、VTT 容错、ID3 unsynchronisation（v0.9.3）
 - 行结束时间 `LyricLine.end` / `durationMs()` 与严格模式（v0.10.0）
-- 322 个单元测试、`testcase/` 29 份样本
+- 329 个单元测试、`testcase/` 29 份样本
 
 ### 1.2 已完成的状态里程碑
 
@@ -471,8 +471,8 @@
 
 | 任务 | 说明 | 优先级 |
 |---|---|---|
-| `parse(path, strict!)` | 把严格模式暴露到文件入口，免去先读文本 | P1 |
-| 编码置信度 | `detectEncoding` 返回候选与置信度；无可信结果时提示显式 `decodeWithCharset` | P1 |
+| ✅ `parse(path, strict!)` | v0.11.0 已将严格模式暴露到文件入口 | P1 |
+| ✅ 编码置信度 | v0.11.0：`analyzeEncoding` 返回 `EncodingGuess`（编码 + 置信度 + 候选） | P1 |
 | SMI / TTML / ASS 流式 | 复用逐行 / 逐块回调，统一 `parse*Stream` 命名 | P1 |
 | CI 加强 | cjlint 失败即阻断、`--coverage` 门禁、SDK 1.1/1.2 矩阵 | P1 |
 | ID3 SYLT | 同步歌词帧读取（逐行时间） | P2 |
@@ -715,7 +715,7 @@ Windows 下另有实现细节需注意：stdin 默认为**文本模式**，可�
   - ~~`text_encoding4cj`~~ —— **已排除**。与 charset4cj 功能重叠（同为编码转换），且其 GBK 仅"部分支持"，弱于 charset4cj 的 GB18030；唯一优势 BOM 处理本项目已自行实现
   - `encoding4cj`（社区）—— **备选，暂不用**。encoding_rs 的仓颉移植，40 种编码、内置 BOM sniffing、`decode()` 返回 `hadErrors` 标记，覆盖率 89.93%，质量最优。但依赖 C FFI 且**官方称 Windows 构建路径未在真实硬件验证**，本项目开发环境为 Windows，风险较高。待其 Windows 支持被验证后再评估
 - 测试素材：`testcase/` 共 29 份（含 GBK、BOM、UTF-16、畸形时间、无时间轴、SMI/TTML 等真实与边界样本）
-- 单元测试：322 个（v0.10.0 现状）
+- 单元测试：329 个（v0.11.0 现状）
 
 ### 已解决的历史问题（留档）
 

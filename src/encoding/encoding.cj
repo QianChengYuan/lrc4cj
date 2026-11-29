@@ -179,6 +179,131 @@ func decodeFailureCount(data: Array<UInt8>, e: DetectedEncoding): Int64 {
     return Int64(text.split("\u{FFFD}").size - 1)
 }
 
+// ── 编码置信度（v0.11.0 新增） ──
+
+// 单个候选编码的检测结果。
+public struct EncodingCandidate {
+    public let encoding: DetectedEncoding
+    public let failureCount: Int64
+    public let confidence: Float64
+
+    public init(encoding: DetectedEncoding, failureCount: Int64, confidence: Float64) {
+        this.encoding = encoding
+        this.failureCount = failureCount
+        this.confidence = confidence
+    }
+}
+
+// 自动检测的完整结果：最优编码 + 总体置信度 + 候选列表。
+//
+// 置信度是**启发式**估计（0.0 ~ 1.0），未经校准：
+// - BOM / 无 BOM 的 UTF-16 特征 → 1.0 / 0.85
+// - 合法 UTF-8 → 0.95（纯 ASCII 0.9）
+// - 替换符打分 → 按失败比例与最优/次优差距估计
+// 需要确定结果时请用 `decodeWithCharset` 显式指定编码。
+public struct EncodingGuess {
+    public let encoding: DetectedEncoding
+    public let confidence: Float64
+    public let candidates: ArrayList<EncodingCandidate>
+
+    public init(encoding: DetectedEncoding, confidence: Float64, candidates: ArrayList<EncodingCandidate>) {
+        this.encoding = encoding
+        this.confidence = confidence
+        this.candidates = candidates
+    }
+}
+
+// 与 `detectEncoding` 判定顺序一致，额外给出置信度与各候选的替换符计数。
+public func analyzeEncoding(data: Array<UInt8>): EncodingGuess {
+    if (data.size == 0) {
+        return singleGuess(DetectedEncoding.Utf8, 1.0)
+    }
+    match (detectBom(data)) {
+        case Some(BomKind.Utf8) => return singleGuess(DetectedEncoding.Utf8, 1.0)
+        case Some(BomKind.Utf16Le) => return singleGuess(DetectedEncoding.Utf16Le, 1.0)
+        case Some(BomKind.Utf16Be) => return singleGuess(DetectedEncoding.Utf16Be, 1.0)
+        case None => ()
+    }
+    if (let Some(e) <- detectUtf16WithoutBom(data)) {
+        return singleGuess(e, 0.85)
+    }
+    if (String.checkUtf8Encoding(data)) {
+        var hasNonAscii = false
+        for (b in data) {
+            if (b >= UInt8(0x80)) {
+                hasNonAscii = true
+                break
+            }
+        }
+        return singleGuess(DetectedEncoding.Utf8, if (hasNonAscii) { 0.95 } else { 0.9 })
+    }
+    let ordered = [DetectedEncoding.Gb18030, DetectedEncoding.Big5, DetectedEncoding.ShiftJis]
+    let scores = ArrayList<Int64>()
+    var best = DetectedEncoding.Gb18030
+    var bestScore = DECODE_FAIL_SCORE
+    var secondScore = DECODE_FAIL_SCORE
+    for (e in ordered) {
+        let s = decodeFailureCount(data, e)
+        scores.add(s)
+        if (s < bestScore) {
+            secondScore = bestScore
+            bestScore = s
+            best = e
+        } else if (s < secondScore) {
+            secondScore = s
+        }
+    }
+    if (bestScore == DECODE_FAIL_SCORE) {
+        return singleGuess(DetectedEncoding.Unknown, 0.0)
+    }
+    var candidates = ArrayList<EncodingCandidate>()
+    var totalWeight = 0.0
+    for (i in 0..ordered.size) {
+        let s = scores[i]
+        let w = if (s == DECODE_FAIL_SCORE) { 0.0 } else { 1.0 / (1.0 + Float64(s)) }
+        totalWeight = totalWeight + w
+        candidates.add(EncodingCandidate(ordered[i], s, w))
+    }
+    let out = ArrayList<EncodingCandidate>()
+    for (c in candidates) {
+        let conf = if (totalWeight > 0.0) { c.confidence / totalWeight } else { 0.0 }
+        out.add(EncodingCandidate(c.encoding, c.failureCount, conf))
+    }
+    let margin = if (secondScore <= 0 || secondScore == DECODE_FAIL_SCORE) {
+        0.0
+    } else {
+        Float64(secondScore - bestScore) / Float64(secondScore)
+    }
+    var total = 0.0
+    if (bestScore == 0) {
+        total = 0.4 + 0.4 * margin
+    } else {
+        let n = Float64(data.size) / 3.0 + 1.0
+        total = 0.2 + 0.4 * margin - Float64(bestScore) / n
+    }
+    if (secondScore == bestScore) {
+        total = 0.25
+    }
+    total = clampF64(total, 0.2, 0.8)
+    return EncodingGuess(best, total, out)
+}
+
+func singleGuess(e: DetectedEncoding, confidence: Float64): EncodingGuess {
+    let candidates = ArrayList<EncodingCandidate>()
+    candidates.add(EncodingCandidate(e, 0, confidence))
+    return EncodingGuess(e, confidence, candidates)
+}
+
+func clampF64(v: Float64, lo: Float64, hi: Float64): Float64 {
+    if (v < lo) {
+        return lo
+    }
+    if (v > hi) {
+        return hi
+    }
+    return v
+}
+
 // 将字节流解码为字符串。
 //
 // 处理流程：

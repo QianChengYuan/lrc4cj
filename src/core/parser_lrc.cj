@@ -12,9 +12,13 @@ public class LrcParser <: DocumentParser<Lyrics> {
 
     // 从文件解析：读字节 → 解码（自动检测编码，GBK 回落）→ parseText
     public func parse(path: String): Lyrics {
+        return parse(path, strict: false)
+    }
+    // 从文件解析（可指定严格模式）
+    public func parse(path: String, strict!: Bool): Lyrics {
         let bytes = readAllBytes(path)
         let text = decodeText(bytes, fallbackGbk: true, autoDetect: true)
-        return parseText(text, fileName: Some(path))
+        return parseText(text, fileName: Some(path), strict: strict)
     }
 
     public func detect(content: Array<UInt8>): Bool {

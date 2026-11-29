@@ -2,7 +2,7 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.10.0
+> 库版本：0.11.0
 
 ## 目录
 
@@ -707,6 +707,44 @@ public func detectEncoding(data: Array<UInt8>): DetectedEncoding
 
 > 第 4 步为**启发式**，平局时优先 GB18030（中文 LRC 最常见）。若结果不符，请用 `decodeWithCharset` 显式指定。
 
+### `analyzeEncoding` 与 `EncodingGuess`（v0.11.0 新增）
+
+```cangjie
+public struct EncodingCandidate {
+    public let encoding: DetectedEncoding
+    public let failureCount: Int64
+    public let confidence: Float64
+}
+
+public struct EncodingGuess {
+    public let encoding: DetectedEncoding
+    public let confidence: Float64              // 0.0 ~ 1.0，启发式、未校准
+    public let candidates: ArrayList<EncodingCandidate>
+}
+
+public func analyzeEncoding(data: Array<UInt8>): EncodingGuess
+```
+
+判定顺序与 `detectEncoding` 完全一致，额外给出置信度与候选列表：
+
+| 场景 | 置信度 |
+|---|---|
+| BOM 命中（UTF-8 / UTF-16LE / UTF-16BE） | `1.0` |
+| 无 BOM 的 UTF-16 字节特征 | `0.85` |
+| 合法 UTF-8（含非 ASCII） | `0.95` |
+| 合法 UTF-8（纯 ASCII） | `0.9` |
+| 替换符打分（GB18030 / Big5 / Shift_JIS） | `0.2 ~ 0.8`，按失败数与最优/次优差距估计；平局 `0.25` |
+
+```cangjie
+import lrc4cj.encoding.*
+
+let guess = analyzeEncoding(File.readFrom("song.lrc"))
+println("${detectedEncodingName(guess.encoding)} confidence=${guess.confidence}")
+for (c in guess.candidates) {
+    println("  ${detectedEncodingName(c.encoding)}: failures=${c.failureCount} p=${c.confidence}")
+}
+```
+
 ### `detectedEncodingName`
 
 ```cangjie
@@ -1148,7 +1186,7 @@ try {
 }
 ```
 
-> 注意：`parse(path)` 目前只提供宽松模式；需要严格校验时先读文本再调用 `parseText(..., strict: true)`。
+> `parse(path, strict: true)` 与 `parseText(..., strict: true)` 等价；`parse(path)` 默认宽松。
 ## lrc4cj.core — 导出器（v0.3.0 新增）
 
 ### `exportJson`

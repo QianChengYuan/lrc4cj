@@ -2,9 +2,9 @@
 
 > 仓颉语言（Cangjie）的 LRC / SRT 歌词与字幕解析库。
 
-**当前版本：v0.10.0**（已发布中心仓 v0.1.0 ～ v0.10.0）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.11.0**（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0 待发布）| 仓颉 SDK 1.1.0 LTS
 
-`最新发布` **v0.10.0** · 2026-11-29 · [变更记录](docs/CHANGELOG.md)
+`最新发布` **v0.11.0** · 2026-11-29 · [变更记录](docs/CHANGELOG.md)
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -37,7 +37,8 @@
 - **MP3 内嵌歌词**（v0.8.0）：`parseId3Lyrics` / `parseId3LyricsBytes` 读取 ID3v2.2/2.3/2.4 的 USLT/ULT 帧（Latin-1 / UTF-16 / UTF-8），CLI 与 `--batch` 对 `.mp3` 自动提取；只读不改标签
 - **插件化注册表**（v0.9.0）：`ParserRegistry` / `SerializerRegistry` 可按格式注册或覆盖解析器与序列化器，并维护扩展名映射；内置实现默认注册，线程安全
 - **行结束时间**（v0.10.0）：`LyricLine.end` 记录字幕结束时间（`durationMs()`），SRT/VTT/ASS/SMI/TTML 解析填充；LRC 无结束时间保持 -1；序列化优先使用真实结束时间，缺失时回落下一行起点/默认时长
-- **严格模式**（v0.10.0）：各解析器 `parseText(..., strict: true)` 对无法解析的时间戳或坏行抛 `LrcException`（带 `ErrorPosition` 行号/字节偏移），默认宽松模式行为不变
+- **严格模式**（v0.10.0）：各解析器 `parseText(..., strict: true)` 对无法解析的时间戳或坏行抛 `LrcException`（带 `ErrorPosition` 行号/字节偏移），默认宽松模式行为不变；v0.11.0 起 `parse(path, strict: true)` 同样可用
+- **编码置信度**（v0.11.0）：`analyzeEncoding(bytes)` 返回 `EncodingGuess`（最优编码 + 0~1 置信度 + 候选列表），`detectEncoding` 保持原样
 - **异步解析**（v0.9.0）：`parseAsync` / `parseTextAsync` / `parseBatchAsync` / `waitAll` 基于 `spawn` + `Future`，把阻塞 IO 与解析放到独立仓颉线程；v0.9.3 新增 `parseAsyncWith` / `parseBatchAsyncWith` 注入自定义 `ParserRegistry`
 - **CLI 批量转换**（v0.5.0）：`--batch <目录> --output-dir <目录> --format <lrc|srt|vtt|json|csv|txt>` 递归扫描批量转换
 - **自动编码检测**（v0.7.0）：`detectEncoding` / `decodeText(data, autoDetect: true)`，BOM + UTF-8 校验 + UTF-16 NUL 特征 + 统计打分
@@ -232,7 +233,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（322 例）
+# 2. 运行单元测试（329 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -283,7 +284,11 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 
 ## 变更记录
 
-### v0.10.0（2026-11-29）
+### v0.11.0（待发布）
+`n- **新增** `parse(path, strict: true)`：六个解析器文件入口直接支持严格模式
+- **新增** `analyzeEncoding` / `EncodingGuess` / `EncodingCandidate`：编码检测置信度与候选列表
+- **测试** 新增 `v011_test.cj` 7 例，322 → 329
+`n### v0.10.0（2026-11-29）
 
 - **新增** `LyricLine.end` 与 `durationMs()`；六种字幕解析器填充结束时间（SMI 取下一 SYNC、TTML 取 end/dur、ASS 识别 End 字段），SRT/VTT 序列化优先真实时长
 - **新增** 严格模式：`parseText(..., strict: true)` 抛 `LrcException`，带行号/字节偏移；默认宽松模式不变
