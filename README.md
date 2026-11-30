@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml/badge.svg)](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml)
 
-**当前版本：v0.12.0**（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0、v0.12.0 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.12.0**（已发布中心仓 v0.1.0 ～ v0.12.0）| 仓颉 SDK 1.1.0 LTS
 
-`最新发布` **v0.12.0（待发布）** · 2026-11-30 · [变更记录](docs/CHANGELOG.md)
+`最新发布` **v0.12.0** · 2026-11-30 · [变更记录](docs/CHANGELOG.md)
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -287,13 +287,13 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 
 ## 变更记录
 
-### v0.12.0（待发布）
+### v0.12.0
 - **新增** ASS/SMI/TTML 流式解析：`parseAssStream` / `parseSmiStream` / `parseTtmlStream`
 - **新增** ID3 SYLT 同步歌词读取：`parseId3Sylt` / `parseId3SyltBytes`（SYLT/SLT 帧）
 - **CI** GitHub Actions 增加 cjlint 报告步骤（不阻塞构建）
 - **测试** 新增 `v012_test.cj` 9 例，329 → 338
 
-### v0.11.0（待发布）
+### v0.11.0
 `n- **新增** `parse(path, strict: true)`：六个解析器文件入口直接支持严格模式
 - **新增** `analyzeEncoding` / `EncodingGuess` / `EncodingCandidate`：编码检测置信度与候选列表
 - **测试** 新增 `v011_test.cj` 7 例，322 → 329

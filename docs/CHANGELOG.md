@@ -10,7 +10,7 @@
 
 ---
 
-## [未发布]（0.12.0）
+## [0.12.0]（2026-11-30）
 
 ### Added
 - `parseAssStream` / `parseSmiStream` / `parseTtmlStream`：ASS/SSA、SMI、TTML 流式解析（批量与流式共用单趟扫描实现）
@@ -24,7 +24,7 @@
 ### Tests
 - 新增 `v012_test.cj` 9 例，329 → 338
 
-## [未发布]（0.11.0）
+## [0.11.0]（2026-11-30）
 
 ### Added
 - `parse(path, strict: true)`：六个解析器文件入口支持严格模式

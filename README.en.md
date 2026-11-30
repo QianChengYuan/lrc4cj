@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml/badge.svg)](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml)
 
-**Current version: v0.12.0** (v0.1.0 - v0.10.0 published; v0.11.0 and v0.12.0 pending) | Cangjie SDK 1.1.0 LTS
+**Current version: v0.12.0** (v0.1.0 - v0.12.0 published) | Cangjie SDK 1.1.0 LTS
 
-`Latest` **v0.12.0 (pending)** · 2026-11-30 · [Changelog](docs/CHANGELOG.md)
+`Latest` **v0.12.0** · 2026-11-30 · [Changelog](docs/CHANGELOG.md)
 
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 
