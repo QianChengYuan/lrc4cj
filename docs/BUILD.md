@@ -59,7 +59,7 @@ cjpm build          # 重新构建
 
 ## 二、运行单元测试
 
-测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **329 个测试用例**：
+测试代码位于 `src/test/`（扁平结构，包名 `lrc4cj.test`），共 **338 个测试用例**：
 
 | 测试文件 | 用例数 | 覆盖内容 |
 |---|---|---|
@@ -88,17 +88,20 @@ cjpm build          # 重新构建
 | `fixture_test.cj` | 11 | 真实样本端到端：UTF-8/GBK/BOM/CRLF/乱序/脏数据/SRT |
 | `regression_test.cj` | 17 | 评审回归：offset 往返、增强前缀、indexAt、VTT 首块、UTF-16、Editor 副作用（v0.9.1 新增） |
 | `v093_test.cj` | 10 | TTML 逐字/译文/amll:meta、LRC 毫秒、VTT 容错、ID3 unsync 与空帧、异步注册表注入（v0.9.3 新增） |
+| `v0100_test.cj` | 20 | 行结束时间 end/durationMs、序列化回落、编辑器/Builder 维护 end、严格模式（v0.10.0 新增） |
+| `v011_test.cj` | 7 | parse(path, strict) 文件入口、编码置信度 EncodingGuess（v0.11.0 新增） |
+| `v012_test.cj` | 9 | ASS/SMI/TTML 流式、流式与批量一致、ID3 SYLT 解析（v0.12.0 新增） |
 
 ```bash
 # 在 lrc4cj/ 目录下
 cjpm test
 ```
 
-预期输出包含 `success`，表示全部 329 例通过。
+预期输出包含 `success`，表示全部 338 例通过。
 
 ### 测试素材
 
-测试素材位于 `testcase/`（27 个样本文件 + README.md），覆盖：
+测试素材位于 `testcase/`（29 个样本文件 + README.md），覆盖：
 
 - 基础 UTF-8 / 中文 UTF-8 / 增强（逐字）/ 多标签 + 负 offset
 - 时间标签变体 / 中文 GBK / BOM + CRLF / 纯文本
@@ -109,10 +112,10 @@ cjpm test
 
 ### 持续集成
 
-仓库带两套 CI 配置，提交到远端后自动执行相同的三步：`cjpm build` → `cjpm test` → `examples` 下 `cjpm build`。
+仓库带两套 CI 配置，提交到远端后自动执行：`cjpm build` → `cjpm test` → `cjlint`（仅报告，不阻塞）→ `examples` 下 `cjpm build`。
 
 - `.gitcode/workflows/ci.yml`（GitCode）：Linux 托管机 + Windows self-hosted，假定 SDK 已预装。
-- `.github/workflows/ci.yml`（GitHub Actions）：`ubuntu-latest` + `windows-latest` 矩阵，通过 [`Zxilly/setup-cangjie@v3`](https://github.com/Zxilly/setup-cangjie) 安装仓颉；1.1.0 属于 **sts** 通道（`channel: sts`），用 `lts` 会报 `Version '1.1.0' not found in any channel`。v0.11.0 起两平台均为绿色。
+- `.github/workflows/ci.yml`（GitHub Actions）：`ubuntu-latest` + `windows-latest` 矩阵，通过 [`Zxilly/setup-cangjie@v3`](https://github.com/Zxilly/setup-cangjie) 安装仓颉；1.1.0 属于 **sts** 通道（`channel: sts`），用 `lts` 会报 `Version '1.1.0' not found in any channel`。v0.11.0 起两平台均为绿色；v0.12.0 起增加 `cjlint -f src -o cjlint-report` 报告步骤（`continue-on-error: true`）。
 
 本地复现 CI 等价于依次执行：
 

@@ -68,46 +68,16 @@ public class TtmlParser <: DocumentParser<Lyrics> {
         let normalized = normalizeLineEndings(text)
         // <p> 正文通常是单行内联文本；折叠换行后可用非 DOTALL 正则安全匹配。
         let flat = normalized.replace("\n", " ")
+        pumpTtml(flat, meta, strict, {line => lines.add(line)})
+        return Lyrics(meta, lines, fileName: fileName)
+    }
+}
 
-        match (extractTagContent(flat, TTML_TITLE_TAG)) {
-            case Some(t) =>
-                if (!t.trimAscii().isEmpty()) {
-                    meta.title = t.trimAscii()
-                }
-            case None => ()
-        }
-
-        // amll-ttml-db（Apple Music 逐词歌词库）用 <amll:meta key=".." value=".."/> 描述元数据，
-        // 没有 <title>；此处按 key 补全 title / artist / album（值保留原始大小写）。
-        for (md in AMLL_META_TAG.findAll(flat)) {
-            let tag = md.matchString()
-            let key = match (AMLL_META_KEY.find(tag, group: true)) {
-                case Some(k) => k.matchString(1)
-                case None => continue
-            }
-            let value = match (AMLL_META_VALUE.find(tag, group: true)) {
-                case Some(v) => v.matchString(1).trimAscii()
-                case None => continue
-            }
-            if (value.isEmpty()) {
-                continue
-            }
-            match (key.toLower()) {
-                case "musicname" => if (meta.title.isEmpty()) { meta.title = value }
-                case "artists" => if (meta.artist.isEmpty()) { meta.artist = value } else { meta.artist += "/" + value }
-                case "album" => if (meta.album.isEmpty()) { meta.album = value }
-                case _ => ()
-            }
-        }
-
-        let frameRate = match (TTML_FRAME_RATE.find(flat, group: true)) {
-            case Some(md) =>
-                match (Int64.tryParse(md.matchString(1))) {
-                    case Some(v) where v > 0 => v
-                    case _ => DEFAULT_FRAME_RATE
-                }
-            case None => DEFAULT_FRAME_RATE
-        }
+// 单趟扫描 TTML 扁平文本：先填元数据，再按 <p> 顺序逐条回调。
+// 批量与流式共用；flat 需已把换行折叠为空格。
+func pumpTtml(flat: String, meta: LyricMeta, strict: Bool, onLine: (LyricLine) -> Unit): Unit {
+        fillTtmlMeta(flat, meta)
+        let frameRate = ttmlFrameRate(flat)
 
         for (md in TTML_P_TAG.findAll(flat, group: true)) {
             let tag = md.matchString()
@@ -141,12 +111,56 @@ public class TtmlParser <: DocumentParser<Lyrics> {
                                 case None => ()
                             }
                     }
-                    lines.add(LyricLine(start, bodyText, words, end: endMs))
+                    onLine(LyricLine(start, bodyText, words, end: endMs))
                 }
             }
         }
-        return Lyrics(meta, lines, fileName: fileName)
-    }
+}
+
+// 提取 TTML 元数据：<title> 与 amll:meta（缺 title 时补 musicName/artists/album）。
+func fillTtmlMeta(flat: String, meta: LyricMeta): Unit {
+        match (extractTagContent(flat, TTML_TITLE_TAG)) {
+            case Some(t) =>
+                if (!t.trimAscii().isEmpty()) {
+                    meta.title = t.trimAscii()
+                }
+            case None => ()
+        }
+
+        // amll-ttml-db（Apple Music 逐词歌词库）用 <amll:meta key=".." value=".."/> 描述元数据，
+        // 没有 <title>；此处按 key 补全 title / artist / album（值保留原始大小写）。
+        for (md in AMLL_META_TAG.findAll(flat)) {
+            let tag = md.matchString()
+            let key = match (AMLL_META_KEY.find(tag, group: true)) {
+                case Some(k) => k.matchString(1)
+                case None => continue
+            }
+            let value = match (AMLL_META_VALUE.find(tag, group: true)) {
+                case Some(v) => v.matchString(1).trimAscii()
+                case None => continue
+            }
+            if (value.isEmpty()) {
+                continue
+            }
+            match (key.toLower()) {
+                case "musicname" => if (meta.title.isEmpty()) { meta.title = value }
+                case "artists" => if (meta.artist.isEmpty()) { meta.artist = value } else { meta.artist += "/" + value }
+                case "album" => if (meta.album.isEmpty()) { meta.album = value }
+                case _ => ()
+            }
+        }
+}
+
+// 读取 ttp:frameRate，缺省 30fps。
+func ttmlFrameRate(flat: String): Int64 {
+        match (TTML_FRAME_RATE.find(flat, group: true)) {
+            case Some(md) =>
+                match (Int64.tryParse(md.matchString(1))) {
+                    case Some(v) where v > 0 => v
+                    case _ => DEFAULT_FRAME_RATE
+                }
+            case None => DEFAULT_FRAME_RATE
+        }
 }
 
 // 解析一个 <p> 的正文：提取逐字 <span begin> 时间与译文 span。

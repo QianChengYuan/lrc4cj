@@ -10,6 +10,20 @@
 
 ---
 
+## [未发布]（0.12.0）
+
+### Added
+- `parseAssStream` / `parseSmiStream` / `parseTtmlStream`：ASS/SSA、SMI、TTML 流式解析（批量与流式共用单趟扫描实现）
+- `Id3Sylt` / `parseId3Sylt` / `parseId3SyltBytes`：读取 SYLT（v2.2 为 SLT）同步歌词帧
+- GitHub Actions 增加 cjlint 报告步骤（`continue-on-error`，不阻塞构建）
+
+### Changed
+- ASS/SMI/TTML 解析器重构为 `xxxInto(..., onLine)` 形式，流式与批量解析结果保持一致
+- ID3 USLT/ULT 读取重构为 `collectFrames`，SYLT 复用同一套帧遍历与 unsynchronisation 处理
+
+### Tests
+- 新增 `v012_test.cj` 9 例，329 → 338
+
 ## [未发布]（0.11.0）
 
 ### Added

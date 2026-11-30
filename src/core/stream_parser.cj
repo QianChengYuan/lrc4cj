@@ -4,6 +4,8 @@
 // 内存契约：
 // - LRC：库只维护单行缓冲，内存为 O(单行缓冲)
 // - SRT / WebVTT：按空行分块流式处理，一次只保留当前字幕块，内存为 O(单个字幕块)
+// - ASS / SSA：逐行扫描，额外内存 O(单行)
+// - SMI / SAMI、TTML / DFXP：结构依赖标签配对，需先持有整段已解码文本（额外内存 O(单段正文) 或 O(单行)）
 // - 不保证全局有序（调用方如需有序须自行排序）
 // - 不自动应用 offset（offset 标签可能在行之后出现，流式模式下行已通过回调发出）
 //
@@ -150,4 +152,29 @@ func parseSrtBlockStream(block: ArrayList<String>, onLine: (LyricLine) -> Unit):
 // WebVTT 块流式解析：复用与批量解析相同的 cue 切分逻辑（容忍块内多条时间行）。
 func parseVttBlockStream(block: ArrayList<String>, onLine: (LyricLine) -> Unit): Unit {
     parseVttCues(block, onLine)
+}
+
+// ASS / SSA 流式解析：逐行扫描区段与 Dialogue，命中一条即回调。
+// 返回累积的 LyricMeta（含 [Script Info] 的 Title）。不排序、不应用 offset。
+// 注：与 LRC/SRT/VTT 一样，入参是已解码的整段文本；额外内存为 O(单行)。
+public func parseAssStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta {
+    let meta = LyricMeta()
+    parseAssInto(normalizeLineEndings(text), meta, false, onLine)
+    return meta
+}
+
+// SMI / SAMI 流式解析：按 <SYNC> 出现顺序逐段回调，正文取相邻 SYNC 之间的区间。
+// 返回含 <TITLE> 的 LyricMeta。SAMI 的时间轴是区间，end 取下一段 Start（末段 -1）。
+public func parseSmiStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta {
+    let meta = LyricMeta()
+    parseSmiInto(normalizeLineEndings(text), meta, false, onLine)
+    return meta
+}
+
+// TTML / DFXP 流式解析：按 <p> 出现顺序逐条回调，逐字 <span>、译文与 amll:meta 处理与批量一致。
+// 返回含 title / artist / album 的 LyricMeta。
+public func parseTtmlStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta {
+    let meta = LyricMeta()
+    pumpTtml(normalizeLineEndings(text).replace("\n", " "), meta, false, onLine)
+    return meta
 }

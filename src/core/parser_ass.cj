@@ -45,7 +45,14 @@ public class AssParser <: DocumentParser<Lyrics> {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
+        parseAssInto(normalized, meta, strict, {line => lines.add(line)})
+        return Lyrics(meta, lines, fileName: fileName)
+    }
+}
 
+// 单趟扫描 ASS/SSA 文本，每命中一条 Dialogue 即回调。
+// 批量解析与流式解析共用此实现，避免两套逻辑漂移；不排序、不应用 offset。
+func parseAssInto(normalized: String, meta: LyricMeta, strict: Bool, onLine: (LyricLine) -> Unit): Unit {
         // 解析区段
         var currentSection = ""
         // Format 行定义的字段名列表
@@ -113,7 +120,7 @@ public class AssParser <: DocumentParser<Lyrics> {
                                     case None => ()
                                 }
                             }
-                            lines.add(LyricLine(startMs, textStr, ArrayList<LyricWord>(), end: endMs))
+                            onLine(LyricLine(startMs, textStr, ArrayList<LyricWord>(), end: endMs))
                         case None =>
                             if (strict) {
                                 throw LrcException(ParseError.InvalidTimestamp(startStr, NoPosition))
@@ -123,8 +130,6 @@ public class AssParser <: DocumentParser<Lyrics> {
             }
             // Comment 行跳过
         }
-        return Lyrics(meta, lines, fileName: fileName)
-    }
 }
 
 // 解析 ASS/SSA 时间格式 H:MM:SS.cc → 毫秒。

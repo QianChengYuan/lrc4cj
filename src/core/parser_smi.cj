@@ -51,7 +51,14 @@ public class SmiParser <: DocumentParser<Lyrics> {
         let meta = LyricMeta()
         let lines = ArrayList<LyricLine>()
         let normalized = normalizeLineEndings(text)
+        parseSmiInto(normalized, meta, strict, {line => lines.add(line)})
+        return Lyrics(meta, lines, fileName: fileName)
+    }
+}
 
+// 单趟扫描 SMI/SAMI 文本，每命中一段 <SYNC> 正文即回调。
+// 批量与流式共用；正文取相邻 SYNC 之间的区间，end 用下一条 SYNC 的 Start 推出。
+func parseSmiInto(normalized: String, meta: LyricMeta, strict: Bool, onLine: (LyricLine) -> Unit): Unit {
         match (extractTagContent(normalized, SMI_TITLE_TAG)) {
             case Some(t) => meta.title = t
             case None => ()
@@ -92,13 +99,11 @@ public class SmiParser <: DocumentParser<Lyrics> {
                                 case None => ()
                             }
                         }
-                        lines.add(LyricLine(start, body, ArrayList<LyricWord>(), end: endMs))
+                        onLine(LyricLine(start, body, ArrayList<LyricWord>(), end: endMs))
                     }
                 }
             }
         }
-        return Lyrics(meta, lines, fileName: fileName)
-    }
 }
 
 // 取指定开标签之后的正文，直到对应的闭标签或文本结束。

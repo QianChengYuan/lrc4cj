@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml/badge.svg)](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml)
 
-**Current version: v0.11.0** (v0.1.0 - v0.10.0 published; v0.11.0 pending) | Cangjie SDK 1.1.0 LTS
+**Current version: v0.12.0** (v0.1.0 - v0.10.0 published; v0.11.0 and v0.12.0 pending) | Cangjie SDK 1.1.0 LTS
 
-`Latest` **v0.11.0** · 2026-11-29 · [Changelog](docs/CHANGELOG.md)
+`Latest` **v0.12.0 (pending)** · 2026-11-30 · [Changelog](docs/CHANGELOG.md)
 
 A third-party library that exercises Cangjie's **package organization, struct/enum/class, match pattern matching, Option error handling, cjpm test unit testing** full chain. Published as a **dynamic library**, with a CLI demo and API examples (both in [`examples/`](examples)).
 
@@ -31,13 +31,14 @@ A third-party library that exercises Cangjie's **package organization, struct/en
 - **Lyrics editor API**: `LyricsEditor` chained editing (add/remove/merge/split/offset/scale/sort/deduplicate)
 - **Builder pattern**: `LyricsBuilder` for fluent construction
 - **JSON / CSV / plain text export**: `exportJson` / `exportCsv` / `exportPlainText`
-- **Streaming parsing**: `parseLrcStream` / `parseSrtStream` / `parseWebVttStream` line-by-line callback; LRC is O(single-line buffer), SRT/WebVTT is O(single cue block)
+- **Streaming parsing**: `parseLrcStream` / `parseSrtStream` / `parseWebVttStream` line-by-line callback; LRC is O(single-line buffer), SRT/WebVTT is O(single cue block); v0.12.0 adds `parseAssStream` / `parseSmiStream` / `parseTtmlStream`
 - **Word-level positioning**: `Lyrics.locateWord(timeMs)` returns line+word index, `currentWord()` convenience
 - **Player synchronizer**: `LyricsSynchronizer` with `onLineChange` / `onWordChange` event callbacks
 - **Bilingual lyrics pairing**: `pairBilingual()` pairs same-timestamp lines as original+translation
 - **ASS/SSA basic parsing**: `AssParser` preserves style tags
 - **SMI / TTML parsing (v0.8.0)**: `SmiParser` (SAMI `<SYNC Start=ms>`) and `TtmlParser` (TTML/DFXP with clock, bare-seconds, offset and frame time; v0.9.3 adds `<span begin>` word timing, translations and `amll:meta`); parse-only
 - **MP3 embedded lyrics (v0.8.0)**: `parseId3Lyrics` reads ID3v2.2/2.3/2.4 USLT/ULT frames; CLI auto-extracts from `.mp3`
+- **ID3 SYLT (v0.12.0)**: `parseId3Sylt` / `parseId3SyltBytes` read SYLT (SLT in v2.2) text+timestamp entries into `Lyrics`
 - **Plugin registries (v0.9.0)**: `ParserRegistry` / `SerializerRegistry` with overridable format mappings and extension lookup
 - **Line end times (v0.10.0)**: `LyricLine.end` + `durationMs()`; filled by SRT/VTT/ASS/SMI/TTML parsers, -1 for LRC; serializers prefer real end times
 - **Strict mode (v0.10.0)**: `parseText(..., strict: true)` throws `LrcException` with line/byte position on malformed lines; default lenient behavior unchanged; v0.11.0 adds `parse(path, strict: true)`
@@ -104,7 +105,7 @@ main() {
 
 ```bash
 cjpm build          # Build
-cjpm test           # Run 329 unit tests
+cjpm test           # Run 338 unit tests
 ```
 
 See [docs/BUILD.md](docs/BUILD.md) for detailed instructions.

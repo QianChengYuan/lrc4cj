@@ -2,7 +2,7 @@
 
 > 本文档基于源码实际签名编写，与 `src/` 下实现一致。
 > 仓颉 SDK 基线：1.1.0 LTS。
-> 库版本：0.11.0
+> 库版本：0.12.0
 
 ## 目录
 
@@ -1235,7 +1235,7 @@ public func exportPlainText(lyrics: Lyrics): String
 
 流式解析：逐行回调，库**不持有全部行**。适用于大文件处理与低内存场景。
 
-> **内存契约**（v0.9.1 订正）：LRC 流式解析只维护单行缓冲，内存为 **O(单行缓冲)**；SRT / WebVTT 按空行分块流式处理，一次只保留当前字幕块，内存为 **O(单个字幕块)**。不保证全局有序（调用方如需有序须自行排序）。不自动应用 `offset`（`offset` 标签可能在行之后出现，流式模式下行已通过回调发出）。返回 `LyricMeta` 供调用方后处理。
+> **内存契约**（v0.12.0 订正）：LRC 流式解析只维护单行缓冲，内存为 **O(单行缓冲)**；SRT / WebVTT 按空行分块流式处理，一次只保留当前字幕块，内存为 **O(单个字幕块)**；ASS/SSA 逐行扫描（O(单行)）。SMI/SAMI 与 TTML/DFXP 依赖整段已解码文本来定位 `<SYNC>` / `<p>`，额外内存为 **O(单段正文)**（不累积生成的 `LyricLine`）。不保证全局有序（调用方如需有序须自行排序）。不自动应用 `offset`（`offset` 标签可能在行之后出现，流式模式下行已通过回调发出）。返回 `LyricMeta` 供调用方后处理。
 
 ### `parseLrcStream`
 
@@ -1259,7 +1259,35 @@ SRT 流式解析：按空行分块，每块解析后通过 `onLine` 回调发出
 public func parseWebVttStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
 ```
 
-WebVTT 流式解析：按空行分块，首块须为 `"WEBVTT"` 头。`NOTE` / `STYLE` 块跳过。返回空 `LyricMeta`。
+WebVTT 流式解析：逐行扫描，遇到可解析的时间行（`start --> end`，两侧都能解析为时间）即回调上一条 cue，
+块内多条时间行、cue 之间缺少空行、正文包含 `-->` 均可正确处理。`NOTE` / `STYLE` 块跳过。返回空 `LyricMeta`。
+
+### `parseAssStream`（v0.12.0 新增）
+
+```cangjie
+public func parseAssStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
+```
+
+ASS/SSA 流式解析：逐行扫描 `[Events]` 的 `Dialogue:` 行并经 `onLine` 回调；`Format:` 行决定字段索引，
+`Title:` 写入返回的 `LyricMeta`。与 `AssParser` 共用同一套扫描逻辑，结果与批量解析一致。
+
+### `parseSmiStream`（v0.12.0 新增）
+
+```cangjie
+public func parseSmiStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
+```
+
+SAMI 流式解析：每个 `<SYNC Start=毫秒>` 到下一个 `<SYNC>` 之间的正文作为一个 `LyricLine` 回调，
+`<TITLE>` 写入 `LyricMeta`。需要整段已解码文本（内部按 `<SYNC>` 顺序单趟扫描）。
+
+### `parseTtmlStream`（v0.12.0 新增）
+
+```cangjie
+public func parseTtmlStream(text: String, onLine: (LyricLine) -> Unit): LyricMeta
+```
+
+TTML/DFXP 流式解析：逐个 `<p>` 元素回调，支持逐字 `<span begin>`、`x-translation` 译文与 `amll:meta`
+元数据；内存额外为 O(单段正文)，不累积生成的 `LyricLine`。
 
 ---
 
@@ -1286,7 +1314,7 @@ public func locateIndex(starts: Array<Int64>, timeMs: Int64): ?Int64
 
 ## lrc4cj.id3 — MP3 内嵌歌词（v0.8.0 新增）
 
-从 MP3 的 ID3v2 标签中读取 USLT（v2.3/v2.4）/ ULT（v2.2）帧。**只读，不写回标签**。
+从 MP3 的 ID3v2 标签中读取 USLT（v2.3/v2.4）/ ULT（v2.2）帧，以及 SYLT（v2.3/v2.4）/ SLT（v2.2）同步歌词帧。**只读，不写回标签**。
 
 ### `Id3Lyrics`（struct）
 
@@ -1321,6 +1349,34 @@ public func parseId3LyricsBytes(data: Array<UInt8>): ?Id3Lyrics
 **歌词分派**：提取出的文本交给 `detectFormat`，按 LRC / SRT / WebVTT 选择解析器；无法识别时按纯文本
 （`LrcParser().parsePlain`，时间轴置 0）。CLI 对 `.mp3` 扩展名在格式探测之前先尝试 ID3 提取，
 避免 USLT 正文里的 `[mm:ss.xx]` 把二进制文件误判成 LRC。
+
+### `Id3Sylt`（struct，v0.12.0 新增）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `version` | `Int64` | ID3v2 主版本号：2 / 3 / 4 |
+| `language` | `String` | ISO-639-2 语言码 |
+| `description` | `String` | 内容描述（同时写入返回 `Lyrics` 的 `meta.title`） |
+| `contentType` | `UInt8` | SYLT 内容类型（1=歌词，其余值透传） |
+| `timestampFormat` | `UInt8` | 1=MPEG 帧（毫秒），2=MPEG 帧号 |
+| `lyrics` | `Lyrics` | 每条同步歌词生成一行，`start` 为毫秒时间戳 |
+
+### `parseId3Sylt`（v0.12.0 新增）
+
+```cangjie
+public func parseId3Sylt(path: String): ?Id3Sylt
+```
+
+读取文件并解析 SYLT/SLT 帧。IO 失败抛 `LrcException(IoError)`；无标签或无同步歌词帧返回 `None`。
+
+### `parseId3SyltBytes`（v0.12.0 新增）
+
+```cangjie
+public func parseId3SyltBytes(data: Array<UInt8>): ?Id3Sylt
+```
+
+从内存字节解析。`timestampFormat == 1` 时直接使用毫秒时间戳；`timestampFormat == 2`（MPEG 帧号）因缺少
+每帧采样数与采样率，`start` 暂置 0（不猜测），文本仍完整保留。SYLT 帧内的空文本条目会被跳过。
 
 ---
 

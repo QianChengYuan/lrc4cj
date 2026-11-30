@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml/badge.svg)](https://github.com/QianChengYuan/lrc4cj/actions/workflows/ci.yml)
 
-**当前版本：v0.11.0**（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0 待发布）| 仓颉 SDK 1.1.0 LTS
+**当前版本：v0.12.0**（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0、v0.12.0 待发布）| 仓颉 SDK 1.1.0 LTS
 
-`最新发布` **v0.11.0** · 2026-11-29 · [变更记录](docs/CHANGELOG.md)
+`最新发布` **v0.12.0（待发布）** · 2026-11-30 · [变更记录](docs/CHANGELOG.md)
 
 一个用最小格式代价跑通仓颉 **包组织、struct/enum/class、match 模式匹配、Option 错误处理、cjpm test 单元测试** 全链路的三方库。以**动态库**形态发布，附带 CLI 演示程序与 API 示例集（均位于 [`examples/`](examples)）。
 
@@ -30,13 +30,14 @@
 - **歌词编辑 API**：`LyricsEditor` 链式编辑（增删改行 / 合并 / 拆分 / 偏移 / 缩放 / 排序 / 去重）
 - **Builder 模式**：`LyricsBuilder` 链式构造 Lyrics
 - **JSON / CSV / 纯文本导出**：`exportJson` / `exportCsv` / `exportPlainText`
-- **流式解析**：`parseLrcStream` / `parseSrtStream` / `parseWebVttStream` 逐行回调；LRC 为 O(单行缓冲)，SRT/WebVTT 为 O(单个字幕块)
+- **流式解析**：`parseLrcStream` / `parseSrtStream` / `parseWebVttStream` 逐行回调；LRC 为 O(单行缓冲)，SRT/WebVTT 为 O(单个字幕块)；v0.12.0 新增 `parseAssStream` / `parseSmiStream` / `parseTtmlStream`
 - **逐字定位**：`Lyrics.locateWord(timeMs)` 返回行索引+字索引，`currentWord()` 便捷获取当前字
 - **播放器同步器**：`LyricsSynchronizer` 封装行/字变化检测与事件回调（`onLineChange` / `onWordChange`）
 - **双语歌词配对**：`pairBilingual()` 将同时间戳行配对为原文+翻译，`extractTranslations()` 提取翻译
 - **ASS/SSA 基础解析**：`AssParser` 解析 ASS/SSA 字幕，保留样式标签
 - **SMI / TTML 解析**（v0.8.0）：`SmiParser`（SAMI，`<SYNC Start=毫秒>`）/ `TtmlParser`（TTML/DFXP，支持时钟、裸秒、偏移与帧时间；v0.9.3 起解析 `<span begin>` 逐字时间、`x-translation` 译文与 `amll:meta` 元数据）；解析-only，不支持序列化
 - **MP3 内嵌歌词**（v0.8.0）：`parseId3Lyrics` / `parseId3LyricsBytes` 读取 ID3v2.2/2.3/2.4 的 USLT/ULT 帧（Latin-1 / UTF-16 / UTF-8），CLI 与 `--batch` 对 `.mp3` 自动提取；只读不改标签
+- **ID3 SYLT 同步歌词**（v0.12.0）：`parseId3Sylt` / `parseId3SyltBytes` 读取 SYLT（v2.2 为 SLT）逐条 [文本 + 时间戳]，毫秒格式直接生成带 start 的 `Lyrics`
 - **插件化注册表**（v0.9.0）：`ParserRegistry` / `SerializerRegistry` 可按格式注册或覆盖解析器与序列化器，并维护扩展名映射；内置实现默认注册，线程安全
 - **行结束时间**（v0.10.0）：`LyricLine.end` 记录字幕结束时间（`durationMs()`），SRT/VTT/ASS/SMI/TTML 解析填充；LRC 无结束时间保持 -1；序列化优先使用真实结束时间，缺失时回落下一行起点/默认时长
 - **严格模式**（v0.10.0）：各解析器 `parseText(..., strict: true)` 对无法解析的时间戳或坏行抛 `LrcException`（带 `ErrorPosition` 行号/字节偏移），默认宽松模式行为不变；v0.11.0 起 `parse(path, strict: true)` 同样可用
@@ -235,7 +236,7 @@ lrc4cj/                              # 动态库项目根目录
 # 1. 构建动态库
 cjpm build                       # 在 lrc4cj/ 下，生成 target/release/*.dll
 
-# 2. 运行单元测试（329 例）
+# 2. 运行单元测试（338 例）
 cjpm test                        # 在 lrc4cj/ 下
 
 # 3. 构建并运行 CLI（在 examples/cli/ 下）
@@ -285,6 +286,12 @@ cjpm run --run-args "3"          # 示例 3：LRC↔SRT 互转
 注：`chcp 65001` 无效 —— 它只改控制台输出代码页，不影响 CRT argv。
 
 ## 变更记录
+
+### v0.12.0（待发布）
+- **新增** ASS/SMI/TTML 流式解析：`parseAssStream` / `parseSmiStream` / `parseTtmlStream`
+- **新增** ID3 SYLT 同步歌词读取：`parseId3Sylt` / `parseId3SyltBytes`（SYLT/SLT 帧）
+- **CI** GitHub Actions 增加 cjlint 报告步骤（不阻塞构建）
+- **测试** 新增 `v012_test.cj` 9 例，329 → 338
 
 ### v0.11.0（待发布）
 `n- **新增** `parse(path, strict: true)`：六个解析器文件入口直接支持严格模式

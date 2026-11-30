@@ -3,7 +3,7 @@
 > 项目：lrc4cj —— 仓颉语言 LRC/SRT 歌词与字幕解析库
 > 基线：Cangjie SDK 1.1.0 LTS
 > 许可证：MulanPSL-2.0
-> 当前版本：v0.11.0（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0 待发布）
+> 当前版本：v0.12.0（已发布中心仓 v0.1.0 ～ v0.10.0；v0.11.0、v0.12.0 待发布）
 > 文档目标：明确改进方向、优先级、版本规划与验收标准
 
 ---
@@ -78,7 +78,7 @@
 - 插件化注册表与异步解析（v0.9.0）
 - TTML 逐字 / 译文 / amll:meta、LRC 毫秒无损、VTT 容错、ID3 unsynchronisation（v0.9.3）
 - 行结束时间 `LyricLine.end` / `durationMs()` 与严格模式（v0.10.0）
-- 329 个单元测试、`testcase/` 29 份样本
+- 338 个单元测试、`testcase/` 29 份样本
 
 ### 1.2 已完成的状态里程碑
 
@@ -98,7 +98,7 @@
 | 歌词编辑 API（LyricsEditor） | ✅ v0.3.0 完成 |
 | JSON / CSV / 纯文本导出 | ✅ v0.3.0 完成 |
 | Builder 模式（LyricsBuilder） | ✅ v0.3.0 完成 |
-| 流式解析（LRC / SRT / WebVTT） | ✅ v0.3.0 完成 |
+| 流式解析（LRC / SRT / WebVTT / ASS / SMI / TTML） | ✅ v0.3.0 起，v0.12.0 补齐 ASS/SMI/TTML |
 | 单元测试 188 个全绿 | ✅ v0.4.0 完成 |
 | 输出编码与字节级序列化 | ✅ v0.6.0 完成 |
 | 自动编码检测与 UTF-16/Big5/Shift_JIS 输入 | ✅ v0.7.0 完成 |
@@ -473,9 +473,9 @@
 |---|---|---|
 | ✅ `parse(path, strict!)` | v0.11.0 已将严格模式暴露到文件入口 | P1 |
 | ✅ 编码置信度 | v0.11.0：`analyzeEncoding` 返回 `EncodingGuess`（编码 + 置信度 + 候选） | P1 |
-| SMI / TTML / ASS 流式 | 复用逐行 / 逐块回调，统一 `parse*Stream` 命名 | P1 |
+| ✅ SMI / TTML / ASS 流式 | v0.12.0：`parseAssStream` / `parseSmiStream` / `parseTtmlStream` | P1 |
 | CI 加强 | cjlint 失败即阻断、`--coverage` 门禁、SDK 1.1/1.2 矩阵 | P1 |
-| ID3 SYLT | 同步歌词帧读取（逐行时间） | P2 |
+| ✅ ID3 SYLT | v0.12.0：`parseId3Sylt` / `parseId3SyltBytes`（SYLT/SLT） | P2 |
 | 不可变 `Lyrics` 变体 | frozen 视图，避免外部改 `lines` 破坏二分假设 | P2 |
 | 覆盖率 > 80% | 当前行覆盖约 77%，补异常路径与边界样本 | P2 |
 

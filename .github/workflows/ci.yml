@@ -41,6 +41,10 @@ jobs:
       - name: Run tests
         run: cjpm test
 
+      - name: Lint (report only)
+        continue-on-error: true
+        run: cjlint -f src -o cjlint-report
+
       - name: Build examples
         working-directory: examples
         run: cjpm build
